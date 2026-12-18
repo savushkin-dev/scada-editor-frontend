@@ -152,6 +152,9 @@ export type ComponentCreateDto = {
 };
 // Базовый интерфейс для всех элементов на холсте (листья + группы)
 export interface BaseCanvasElement {
+  /** Снимок рисунка и кадров редактируемого компонента для истории холста. */
+  rustDrawing?: import('@/shared/contracts/rust/Component').Component;
+  rustRotation?: number;
   /** Ключи редактируемой фигуры в исходном документе Rust. */
   rustShape?: { component: string; shape: string };
   /** У фигур Rust надпись берётся только из text. */
