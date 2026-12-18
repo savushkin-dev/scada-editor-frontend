@@ -1,3 +1,7 @@
+import { readRustScene } from '@/core/project';
+import { useEditorStore } from '@/modules/editor/model/editorStore';
+import { applyLoadedScene } from '@/modules/editor/model/editorStoreInternals';
+import { setRustShapePosition } from '@/modules/editor/model/saveRustDraft';
 import { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -7,6 +11,7 @@ import {
 import { saveRustSettings } from '@/modules/editor/api/rustProjectSettings';
 import { PUT } from '@/app/api/editor/scene/[id]/route';
 import { applyRustPositionEdits, collectRustPositionEdits, renderRustScene } from '@/core/scene';
+import type { MergeReport } from '@/shared/contracts/rust/MergeReport';
 import type { SceneDocument } from '@/shared/contracts/rust/SceneDocument';
 import { requestSaveRustScene } from '@/modules/editor/api/saveRustScene';
 
@@ -54,7 +59,65 @@ async function editsFromDocument() {
   return collectRustPositionEdits(scene, elements, next);
 }
 
+it('сохраняет ручную версию после авто с документом сервера и не дублирует её', async () => {
+  const entry = await readRustScene({ document: scene, version }, 7, 70);
+  useEditorStore.setState({
+    currentProject: {
+      id: 7,
+      name: 'Проект',
+      access: { edit: true, view: true, operate: false, level: 1 },
+    },
+    sceneSource: 'draft',
+  });
+  applyLoadedScene(entry.scene, 7, entry.elements);
+  setRustShapePosition(entry.elements.find((e) => e.rustShape?.shape === 'target')!.key, 'x', 55);
+  const document = structuredClone(scene);
+  document.name = 'После нормализации';
+  const merge: MergeReport = {
+    baseVersion: 8,
+    mergedWithVersion: 9,
+    changes: [
+      {
+        change: 'reorder_dropped',
+        label: 'Фигуры',
+        entity: 'drawing',
+        author: 'operator',
+        node: 'root',
+        items: [{ list: 'drawing' }],
+      },
+    ],
+  };
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      Response.json({ version: { ...version, versionNo: 8, kind: 'autosave' }, document }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ version: { ...version, versionNo: 10 }, document, merge }),
+    );
+  vi.stubGlobal('fetch', fetchMock);
+  const save = useEditorStore.getState().exportScene;
+  const auto = { silent: true, kind: 'AUTOSAVE' } as const;
+  expect(await save(auto)).toBe(true);
+  expect(useEditorStore.getState().isDirty).toBe(false);
+  expect(await save(auto)).toBe(false);
+  expect(await save()).toBe(true);
+  expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({
+    document,
+    basedOnVersion: 8,
+    saveKind: 'manual',
+  });
+  expect(useEditorStore.getState().scene).toMatchObject({
+    rustVersionKind: 'manual',
+    rustMerge: merge,
+    version: 10,
+  });
+  expect(await save()).toBe(false);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
 afterEach(() => {
+  useEditorStore.setState(useEditorStore.getInitialState());
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -179,10 +242,43 @@ it('разбирает успешное слияние Rust и использу�
   });
 });
 
+it('сохраняет адреса заголовка, узла и вложенных сущностей Rust 1.24 в отчёте слияния', async () => {
+  const changes: MergeReport['changes'] = [
+    { entity: 'document', label: 'Схема', change: 'modified', items: [] },
+    { entity: 'component', label: 'Насос', change: 'added', node: 'pump', items: [] },
+    {
+      entity: 'override',
+      label: 'Насос / Стоп',
+      change: 'deleted',
+      node: 'pump',
+      items: [
+        { list: 'frames', key: 'stop' },
+        { list: 'overrides', key: 'shape' },
+      ],
+    },
+  ];
+  const invalid = {
+    ...changes[2],
+    items: [{ list: 'frames' }, { list: 'overrides', key: 'shape' }],
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValueOnce(
+      Response.json({
+        version,
+        document: scene,
+        merge: { baseVersion: 6, mergedWithVersion: 7, changes: [...changes, invalid] },
+      }),
+    ),
+  );
+  const result = await requestSaveRustScene(70, 7, doc);
+  expect(result).toMatchObject({ entry: { scene: { rustMerge: { changes } } } });
+});
+
 describe('настройки проекта Rust', () => {
   const url = 'https://front.test/api/editor/projects/7/settings';
   const context = { params: Promise.resolve({ projectId: '7' }) };
-  const document = { v: 1, internalTags: [] };
+  const document = { v: 1, internalTags: [], addressPrefix: 'BN1.CIP' };
   const body = { document, basedOnVersion: 3, saveKind: 'manual' };
   const request = (method: string) =>
     new NextRequest(url, {
