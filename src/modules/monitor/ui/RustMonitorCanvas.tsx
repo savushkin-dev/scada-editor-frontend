@@ -9,10 +9,20 @@ import type { TagFrame } from '@/shared/contracts/rust/TagFrame';
 
 type Values = ReadonlyMap<string, TagFrame>;
 const noop = () => {};
-type DrawingProps = { node: MonitorComponent; values: Values; ctx: EditorRenderContext };
-function Drawing({ node, values, ctx }: DrawingProps) {
+type Frames = ReadonlyMap<string, string>;
+type DrawingProps = {
+  frames?: Frames;
+  node: MonitorComponent;
+  values: Values;
+  ctx: EditorRenderContext;
+};
+function Drawing({ node, values, frames, ctx }: DrawingProps) {
   const { x, y, rotation } = node.place;
-  const elements = renderMonitorDrawing(node, values);
+  const frame = frames?.get(node.id);
+  const elements = renderMonitorDrawing(
+    frame === undefined ? node : { ...node, initialFrame: frame },
+    values,
+  );
   const byKey = new Map(elements.map((el) => [el.key, el]));
   function shape(el: DiagramElement): React.ReactNode {
     if (el.visible === false) return null;
@@ -47,7 +57,9 @@ function Drawing({ node, values, ctx }: DrawingProps) {
       .map((el) => ({ z: el.zIndex ?? 0, element: shape(el) })),
     ...node.children.map((child) => ({
       z: child.zIndex ?? 0,
-      element: <MemoDrawing key={child.id} node={child} values={values} ctx={ctx} />,
+      element: (
+        <MemoDrawing frames={frames} key={child.id} node={child} values={values} ctx={ctx} />
+      ),
     })),
   ];
   return (
@@ -60,13 +72,69 @@ function Drawing({ node, values, ctx }: DrawingProps) {
 // Большинство компонентов листовые. Не пересобираем их рисунок из-за чужого тега.
 const MemoDrawing = memo(Drawing, (before, after) => {
   const { node } = after;
+  if (before.frames?.get(node.id) !== after.frames?.get(node.id)) return false;
   if (node !== before.node || before.ctx !== after.ctx || node.children.length) return false;
   return [...node.properties, ...node.internalTags].every(
     ({ path }) => before.values.get(path) === after.values.get(path),
   );
 });
 
-export function RustMonitorCanvas({ scene, values }: { scene: MonitorScene; values: Values }) {
+type GestureHandler = (node: MonitorComponent, kind: 'click' | 'doubleClick') => void;
+function Targets({ node, gesture }: { node: MonitorComponent; gesture: GestureHandler }) {
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), [node, gesture]);
+  const kinds = (node.gestures ?? [])
+    .filter((g) => g.run.kind === 'action' || g.run.kind === 'menu')
+    .map((g) => g.on);
+  function click() {
+    if (!kinds.includes('click')) return;
+    clearTimeout(timer.current);
+    if (kinds.includes('doubleClick'))
+      timer.current = setTimeout(() => gesture(node, 'click'), 400);
+    else gesture(node, 'click');
+  }
+  function twice() {
+    clearTimeout(timer.current);
+    if (kinds.includes('doubleClick')) gesture(node, 'doubleClick');
+  }
+  const { x, y, w, h, rotation } = node.place;
+  return (
+    <Group x={x} y={y} rotation={rotation}>
+      {kinds.length > 0 && (
+        <Rect
+          width={w}
+          height={h}
+          fill="transparent"
+          onClick={(e) => {
+            if (e.evt.button === 0) click();
+          }}
+          onTap={click}
+          onDblClick={(e) => {
+            if (e.evt.button === 0) twice();
+          }}
+          onDblTap={twice}
+        />
+      )}
+      {[...node.children]
+        .sort((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0))
+        .map((child) => (
+          <Targets key={child.id} node={child} gesture={gesture} />
+        ))}
+    </Group>
+  );
+}
+const ActionTargets = memo(Targets);
+export function RustMonitorCanvas({
+  scene,
+  values,
+  gesture,
+  frames,
+}: {
+  frames?: Frames;
+  scene: MonitorScene;
+  values: Values;
+  gesture?: GestureHandler;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 1, height: 1 });
   const { themeColors } = useThemeColors();
@@ -100,7 +168,7 @@ export function RustMonitorCanvas({ scene, values }: { scene: MonitorScene; valu
       role="img"
       aria-label={scene.name}
     >
-      <Stage {...size} listening={false}>
+      <Stage {...size} listening={!!gesture}>
         <Layer listening={false}>
           <Group
             scaleX={scale}
@@ -111,9 +179,23 @@ export function RustMonitorCanvas({ scene, values }: { scene: MonitorScene; valu
             clipHeight={h}
           >
             <Rect width={w} height={h} fill={background || themeColors.canvasBg} />
-            <MemoDrawing node={scene.root} values={values} ctx={ctx} />
+            <MemoDrawing frames={frames} node={scene.root} values={values} ctx={ctx} />
           </Group>
         </Layer>
+        {gesture && (
+          <Layer>
+            <Group
+              scaleX={scale}
+              scaleY={scale}
+              x={(size.width - w * scale) / 2}
+              y={(size.height - h * scale) / 2}
+              clipWidth={w}
+              clipHeight={h}
+            >
+              <ActionTargets node={scene.root} gesture={gesture} />
+            </Group>
+          </Layer>
+        )}
       </Stage>
     </div>
   );
