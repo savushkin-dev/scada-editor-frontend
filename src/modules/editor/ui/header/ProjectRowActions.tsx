@@ -1,12 +1,16 @@
 'use client';
+import { rustNameError } from '@/shared/lib/rustNameError';
 
 import React from 'react';
+import { useRustLibraryAccess } from '../project/useRustLibraryAccess';
+import { openRustAutobind } from '../project/RustProjectTemplateDialogs';
 import { Button } from '@/shared/ui/Button';
 import { confirmModal, promptModal } from '@/shared/ui/dialog/confirmModal';
 import { openAutobindModal } from '../project/OpenAutobindModal';
 import type { EditorProject } from '@/core/project';
 import { useEditorStore } from '../../model/editorStore';
 import { openProcedureLevelsModal } from '../project/ProcedureLevelsModal';
+import { useSessionUserStore } from '@/core/access';
 import { openReleasesModal } from '../project/ReleasesModal';
 
 /**
@@ -36,6 +40,7 @@ export function ProjectRowActions({
     onClose();
     const name = (
       await promptModal({
+        validate: rustProjects ? rustNameError : undefined,
         title: 'Переименовать проект',
         label: 'Название проекта',
         defaultValue: project.name,
@@ -46,6 +51,7 @@ export function ProjectRowActions({
   };
   const deleteProject = useEditorStore((s) => s.deleteProject);
   const setProjectInOperation = useEditorStore((s) => s.setProjectInOperation);
+  const rust = useRustLibraryAccess();
 
   const toggleOperation = async () => {
     onClose();
@@ -76,6 +82,8 @@ export function ProjectRowActions({
     if (ok) await deleteProject(project.id);
   };
 
+  const rustReleases = useSessionUserStore((s) => s.rustBackend);
+
   return (
     <div className="mx-2 space-y-0.5 border-l border-border pb-2 pl-2">
       <Button
@@ -89,34 +97,39 @@ export function ProjectRowActions({
       >
         Уровни процедур
       </Button>
+      {(canEdit || rustReleases) && (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="w-full justify-start"
+          onClick={() => {
+            onClose();
+            openReleasesModal(project.id, project.name);
+          }}
+        >
+          Выпуски проекта
+        </Button>
+      )}
       {canEdit && (
         <>
+          {!rustReleases && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="w-full justify-start"
+              onClick={() => void toggleOperation()}
+            >
+              {inOperation ? 'Вывести из эксплуатации' : 'Ввести в эксплуатацию'}
+            </Button>
+          )}
           <Button
             size="sm"
             variant="ghost"
             className="w-full justify-start"
             onClick={() => {
               onClose();
-              openReleasesModal(project.id, project.name);
-            }}
-          >
-            Выпуски проекта
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="w-full justify-start"
-            onClick={() => void toggleOperation()}
-          >
-            {inOperation ? 'Вывести из эксплуатации' : 'Ввести в эксплуатацию'}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="w-full justify-start"
-            onClick={() => {
-              onClose();
-              openAutobindModal(project.id, project.name);
+              if (rust) openRustAutobind(project.id, project.name);
+              else openAutobindModal(project.id, project.name);
             }}
           >
             Автопривязка к базе каналов
