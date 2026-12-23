@@ -2,8 +2,10 @@ import type { SceneDocument } from '@/shared/contracts/rust/SceneDocument';
 import type { SceneType } from '@/core/scene';
 import type { CachedScene } from '@/core/project';
 import { toast } from 'sonner';
-import { grantOf, useSessionUserStore } from '@/core/access';
-import { dropScene, fetchSceneWithVersion } from '@/core/project';
+import { SaveConflictError, dropScene, fetchSceneWithVersion } from '@/core/project';
+import { canEditRustDraft } from './rustEditAccess';
+import { runRustAction } from './rustCanvas';
+export { canEditRustDraft } from './rustEditAccess';
 import {
   applyRustPositionEdits,
   collectRustPositionEdits,
@@ -16,21 +18,6 @@ import { applyLoadedScene, getErrorMessage, markSceneSaved } from './editorStore
 import { withSaveLock } from './saveFlow';
 import { requestSaveRustScene } from '../api/saveRustScene';
 
-export function canEditRustDraft() {
-  const { currentProject, scene, sceneSource, versionPreview, projectList } =
-    editorStore().getState();
-  if (
-    !currentProject ||
-    !scene?.rustDocument ||
-    scene.project_id !== currentProject.id ||
-    sceneSource !== 'draft' ||
-    versionPreview
-  )
-    return false;
-  const project = projectList.find(({ id }) => id === currentProject.id) ?? currentProject;
-  return grantOf(project, useSessionUserStore.getState().admin).edit;
-}
-
 export function setRustShapePosition(key: string, axis: 'x' | 'y', value: number) {
   if (!canEditRustDraft() || !Number.isFinite(value) || Math.abs(value) > RUST_MAX_COORDINATE)
     return;
@@ -38,9 +25,7 @@ export function setRustShapePosition(key: string, axis: 'x' | 'y', value: number
   const { elements, isSaving } = store.getState();
   if (isSaving || !elements.some((el) => el.key === key && el.rustShape && el[axis] !== value))
     return;
-  store.setState({
-    elements: elements.map((el) => (el.key === key ? { ...el, [axis]: value } : el)),
-  });
+  runRustAction({ [axis]: value }, [key]);
 }
 
 export async function saveRustDraft(options?: Parameters<SaveSlice['exportScene']>[0]) {
@@ -52,8 +37,20 @@ export async function saveRustDraft(options?: Parameters<SaveSlice['exportScene'
     if (editorSession.sceneLoadSeq !== seq) return false;
     const { scene, sceneVersion, elements, selectedIds, isDirty } = store.getState();
     const document = scene?.rustDocument;
+    const promote =
+      scene?.rustVersionKind === 'autosave' &&
+      !options?.silent &&
+      options?.kind !== 'AUTOSAVE' &&
+      options?.basedOnVersion == null;
     const baseline = editorSession.savedElementsSnapshot;
-    if (!canEditRustDraft() || !scene || !document || sceneVersion == null || !baseline || !isDirty)
+    if (
+      !canEditRustDraft() ||
+      !scene ||
+      !document ||
+      sceneVersion == null ||
+      !baseline ||
+      (!isDirty && !promote)
+    )
       return false;
     const projectId = scene.project_id!;
     const sceneId = scene.id;
@@ -66,7 +63,7 @@ export async function saveRustDraft(options?: Parameters<SaveSlice['exportScene'
     store.setState({ isSaving: true });
     try {
       const edits = collectRustPositionEdits(document, baseline, elements);
-      if (!edits.length) {
+      if (!edits.length && !promote) {
         if (isCurrent()) markSceneSaved(false);
         return true;
       }
@@ -98,7 +95,11 @@ export async function saveRustDraft(options?: Parameters<SaveSlice['exportScene'
           store.setState(
             options?.silent
               ? { staleBaseVersion: result.conflict.current_version ?? null }
-              : { saveConflict: result.conflict },
+              : {
+                  saveConflict: edits.length
+                    ? result.conflict
+                    : { ...result.conflict, incomplete: true },
+                },
           );
         return false;
       }
@@ -107,8 +108,7 @@ export async function saveRustDraft(options?: Parameters<SaveSlice['exportScene'
       const { entry, merged } = result;
 
       adoptRustSave(entry, selectedIds, merged);
-      if (!options?.silent)
-        toast.success(merged ? 'Схема сохранена с параллельными правками' : 'Схема сохранена');
+      if (!options?.silent) notifySaved(entry, merged);
       return true;
     } catch (error) {
       if (!isCurrent()) return false;
@@ -124,6 +124,17 @@ export async function saveRustDraft(options?: Parameters<SaveSlice['exportScene'
       store.setState({ isSaving: false });
     }
   });
+}
+
+function notifySaved(entry: CachedScene, merged: boolean) {
+  const scene = entry.scene as unknown as SceneType;
+  if (scene.rustMerge?.changes.some((c) => c.change === 'reorder_dropped')) {
+    toast.warning(
+      'Схема сохранена в вашем порядке. Перестановка другого пользователя не применена.',
+    );
+  } else if (scene.rustVersionKind === 'autosave') {
+    toast.warning('Сервер вернул автосохранение. Создание ручной версии не подтверждено.');
+  } else toast.success(merged ? 'Схема сохранена с параллельными правками' : 'Схема сохранена');
 }
 
 function adoptRustSave(entry: CachedScene, selectedIds: string[], clearHistory: boolean) {
@@ -151,6 +162,7 @@ export async function saveRustSceneDocument(
   scene: SceneType,
   basedOnVersion: number,
   document: SceneDocument,
+  reviewedVersion = basedOnVersion,
 ) {
   return withSaveLock(async () => {
     const store = editorStore();
@@ -177,17 +189,15 @@ export async function saveRustSceneDocument(
     try {
       const result = await requestSaveRustScene(scene.id, projectId, {
         document,
-        basedOnVersion,
+        basedOnVersion: reviewedVersion,
         saveKind: 'manual',
       });
       if ('conflict' in result) {
-        throw new Error(
-          'Схема изменилась на сервере. Скопируйте свои правки и откройте актуальную версию схемы.',
-        );
+        throw new SaveConflictError(result.conflict);
       }
       dropScene(projectId, scene.id);
       if (isCurrent()) adoptRustSave(result.entry, state.selectedIds, true);
-      toast.success(result.merged ? 'Схема сохранена с параллельными правками' : 'Схема сохранена');
+      notifySaved(result.entry, result.merged);
       return true;
     } finally {
       store.setState({ isSaving: false });
