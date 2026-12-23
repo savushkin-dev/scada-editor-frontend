@@ -2,109 +2,18 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { fetchSceneWithVersion } from '@/core/project';
+import { canEditRustSettings } from '../../model/canEditRustSettings';
 import { useCurrentProjectGrant } from '@/core/access';
 import type { SceneDocument } from '@/shared/contracts/rust/SceneDocument';
 import type { ProjectDocument } from '@/shared/contracts/rust/ProjectDocument';
-import { MODEL_FORMAT_VERSION } from '@/shared/contracts/rust/constants';
 import { Button } from '@/shared/ui/Button';
-import Modal from '@/shared/ui/dialog/Modal';
-import { confirmModal } from '@/shared/ui/dialog/confirmModal';
-import { Field } from '@/shared/ui/field/Field';
-import { Textarea } from '@/shared/ui/field/Textarea';
+
 import { loadRustSettings, saveRustSettings } from '../../api/rustProjectSettings';
 import { useEditorStore } from '../../model/editorStore';
 import { saveRustSceneDocument } from '../../model/saveRustDraft';
 
-type DocumentEditor = {
-  title: string;
-  document: SceneDocument | ProjectDocument;
-  version: number;
-  save: (text: unknown) => Promise<unknown>;
-};
-
-function DocumentDialog({ editor, close }: { editor: DocumentEditor; close: () => void }) {
-  const initial = JSON.stringify(editor.document, null, 2);
-  const [text, setText] = useState(initial);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  async function submit() {
-    setError('');
-    let document: unknown;
-    try {
-      document = JSON.parse(text);
-    } catch {
-      setError('Исправьте синтаксис JSON.');
-      return;
-    }
-    if (
-      !document ||
-      typeof document !== 'object' ||
-      !('v' in document) ||
-      document.v !== MODEL_FORMAT_VERSION
-    ) {
-      setError(`Укажите версию формата v = ${MODEL_FORMAT_VERSION}.`);
-      return;
-    }
-    setSaving(true);
-    try {
-      await editor.save(document);
-      close();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Не удалось сохранить документ');
-    } finally {
-      setSaving(false);
-    }
-  }
-  async function dismiss() {
-    if (saving) return;
-    if (
-      text !== initial &&
-      !(await confirmModal({
-        title: 'Закрыть без сохранения?',
-        confirmLabel: 'Закрыть',
-        danger: true,
-      }))
-    )
-      return;
-    close();
-  }
-  return (
-    <Modal
-      open
-      onClose={() => void dismiss()}
-      closeOnOverlay={false}
-      title={editor.title}
-      description={`Версия документа ${editor.version}`}
-      size="xl"
-      footer={
-        <>
-          <Button variant="secondary" disabled={saving} onClick={() => void dismiss()}>
-            Отмена
-          </Button>
-          <Button disabled={saving || text === initial} onClick={() => void submit()}>
-            {saving ? 'Сохранение…' : 'Сохранить'}
-          </Button>
-        </>
-      }
-    >
-      <Field label="Документ JSON">
-        <Textarea
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          readOnly={saving}
-          spellCheck={false}
-          className="h-[50vh] font-mono"
-        />
-      </Field>
-      {error && (
-        <p className="mt-2 text-sm text-destructive" role="alert">
-          {error}
-        </p>
-      )}
-    </Modal>
-  );
-}
-
+import { DocumentDialog, type DocumentEditor } from './RustDocumentDialog';
 export function RustDocumentActions() {
   const project = useEditorStore((state) => state.currentProject);
   const scene = useEditorStore((state) => state.scene);
@@ -115,52 +24,26 @@ export function RustDocumentActions() {
   const draft = useEditorStore((state) => state.sceneSource === 'draft');
   const canEdit = useCurrentProjectGrant().edit;
   const [editor, setEditor] = useState<DocumentEditor | null>(null);
-  const [loading, setLoading] = useState(false);
 
-  async function openSettings() {
-    if (!project || !canEdit) return;
-    const id = project.id;
-    setLoading(true);
-    try {
-      const result = await loadRustSettings(id);
-      if (useEditorStore.getState().currentProject?.id !== id) return;
-      setEditor({
-        title: 'Настройки проекта',
-        document: result.document,
-        version: result.version.versionNo,
-        async save(document) {
-          if (useEditorStore.getState().currentProject?.id !== id)
-            throw new Error('Выбран другой проект');
-          await saveRustSettings(id, document as ProjectDocument, result.version.versionNo);
-          toast.success('Настройки проекта сохранены');
-        },
-      });
-    } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : 'Не удалось открыть настройки проекта');
-    } finally {
-      setLoading(false);
-    }
-  }
   function openSceneDocument() {
     if (!scene?.rustDocument || sceneVersion == null || sceneBusy) return;
     setEditor({
       title: 'Документ схемы',
       document: scene.rustDocument,
+      validation: scene.rustValidation,
       version: sceneVersion,
-      save: (document) => saveRustSceneDocument(scene, sceneVersion, document as SceneDocument),
+      async latest() {
+        const latest = await fetchSceneWithVersion(scene.project_id!, scene.id, { fresh: true });
+        return { document: latest.scene.rustDocument, version: latest.version };
+      },
+      save: (document, reviewed) =>
+        saveRustSceneDocument(scene, sceneVersion, document as SceneDocument, reviewed),
     });
   }
   return (
     <>
       {project && canEdit && draft && (
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={loading}
-          onClick={() => void openSettings()}
-        >
-          Настройки проекта
-        </Button>
+        <RustSettingsButton key={project.id} id={project.id} currentOnly />
       )}
       {scene?.rustDocument && canEdit && draft && (
         <Button
@@ -173,6 +56,65 @@ export function RustDocumentActions() {
           Документ схемы
         </Button>
       )}
+      {editor && <DocumentDialog editor={editor} close={() => setEditor(null)} />}
+    </>
+  );
+}
+
+export function RustSettingsButton({
+  id,
+  currentOnly = false,
+  onSaved,
+}: {
+  id: number;
+  currentOnly?: boolean;
+  onSaved?: () => void;
+}) {
+  const [editor, setEditor] = useState<DocumentEditor | null>(null);
+  const [loading, setLoading] = useState(false);
+  const allowed = () => canEditRustSettings(id, currentOnly);
+  async function openSettings() {
+    if (!allowed()) {
+      toast.error('Настройки доступны при редактировании черновика');
+      return;
+    }
+    setLoading(true);
+    try {
+      const result = await loadRustSettings(id);
+      if (!allowed()) return;
+      setEditor({
+        title: 'Настройки проекта',
+        projectId: id,
+        history: { allowed: () => Boolean(allowed()), onSaved },
+        document: result.document,
+        version: result.version.versionNo,
+        async latest() {
+          const latest = await loadRustSettings(id);
+          return { document: latest.document, version: latest.version.versionNo };
+        },
+        async save(document, reviewed) {
+          if (!allowed()) throw new Error('Выбран другой проект');
+          await saveRustSettings(
+            id,
+            document as ProjectDocument,
+            reviewed ?? result.version.versionNo,
+          );
+          toast.success('Настройки проекта сохранены');
+          onSaved?.();
+        },
+      });
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Не удалось открыть настройки проекта');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <>
+      <Button variant="secondary" size="sm" disabled={loading} onClick={() => void openSettings()}>
+        Настройки проекта
+      </Button>
       {editor && <DocumentDialog editor={editor} close={() => setEditor(null)} />}
     </>
   );
