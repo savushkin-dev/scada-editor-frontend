@@ -5,6 +5,29 @@
 
 The editor state lives in `useEditorStore` — assembled in `src/modules/editor/model/editorStore.ts` from the zone slices in `model/slices/`, imported from `@/modules/editor` (Zustand wrapped in **zundo** `temporal` for undo/redo; only `elements` is persisted to history via `partialize`). Understanding these cross-cutting concepts requires reading several files together.
 
+## Скрипты документов Rust
+
+В редакторе документа схемы, настроек проекта и шаблона вкладка «Скрипты» использует
+`readScripts` из `modules/editor/lib/rustScripts.ts`. Обход идёт по собственным компонентам
+и вычисляемым тегам. Ссылки на экземпляры остаются в документе без раскрытия.
+Правки привязаны к позиции в неизменённом снимке JSON. При возврате в JSON или сохранении
+`applyScriptChanges` записывает только изменённые строки в новую копию документа.
+Диалоги сохраняют документ через штатные маршруты с контролем версии и прав.
+
+Локальная проверка использует Acorn и eslint-scope без исполнения кода. Наборы имён
+для пяти видов проверяются тестом по `script-*.d.ts` из контрактов Rust.
+Области видимости из DOM и Web Worker не добавляются. Неизвестное имя в привязке даёт
+предупреждение, кроме чтения под защитой `typeof`. Одинаковые замечания на строке объединяются.
+По контракту 3 версии 1.24 браузерные скрипты используют `self.V11.ST`.
+Для `self['V11'].ST`, вычисляемых ключей и переменного аргумента `self.$quality`
+привязка получает предупреждение, клик — ошибку. Путь `project['CIP.V101'].ST`
+допустим. В серверной формуле ключи и путь качества должны быть постоянными.
+Действия и реакции могут вычислять пути. Проверка учитывает затенение глобальных имён.
+Перед отправкой документа с синтаксической ошибкой редактор просит подтверждение.
+Путь скрипта в ответе сервера заменяется его подписью. Это не заменяет проверку выпуска, включая разрешение
+путей, существование таблиц и права на запись. Воспроизведение скриптов в мониторе
+относится к отдельному сценарию.
+
 ## Flat element array + two kinds of membership
 
 `elements: DiagramElement[]` is a **flat** array. Hierarchy is expressed by keys, not nesting:
@@ -45,8 +68,38 @@ over the canvas must carry the attribute too.
 - Each element has `states` (`ComponentState[]`, e.g. "Нормальное"/"Авария"). State changes propagate across a component's subtree **by state name**. `currentComponentStateByElementKey` tracks the active state per element.
 - Canvas rendering is **Konva** (`react-konva`). `src/modules/editor/ui/canvas/Canvas.tsx` is a thin orchestrator (Stage + layers in `layers/`, click and menu logic in `hooks/`, monitor clicks in `hooks/useMonitorClicks.ts`); the actual rendering lives in `src/core/canvas/` (shared with the monitor) — `shapes/ShapeElement.tsx` (leaf shapes) and `GroupNode` in `shapes/CanvasNode.tsx` (recursive group/component, renders `[...composition, ...children]`), wired via an `EditorRenderContext` object (`core/canvas/types.ts`). Shapes read the scene through `useSceneView` (`core/scene/sceneView.ts`, the editor store binds itself), never `useEditorStore` directly. Stage interaction/pan/zoom/marquee is `src/modules/editor/ui/canvas/hooks/useStageInteractions.ts`; pure geometry helpers are in `src/core/scene/`.
 
+При сохранении схем, шаблонов и настроек Rust невидимый символ в имени вызывает ошибку
+с путём к полю, например `document.root.children[0].component.name`. Содержимое скриптов
+и произвольные JSON-значения тегов не проверяются как имена.
+
 В документах Rust имя фигуры используется в списке слоёв. Надпись на холсте задаётся через `props.text`.
-В черновике Rust и при просмотре сохранённой версии Java холст блокирует вставку из палитры по клику и перетаскиванием.
+В редактируемом черновике Rust встроенная палитра работает по клику и перетаскиванием.
+Координаты указателя переводятся через камеру в систему корневого компонента с учётом
+его поворота и сетки. Новая фигура входит в `composition` выбранного контейнера (по умолчанию корня).
+
+Контейнер редактируемого компонента хранит в `rustDrawing` снимок модели Rust.
+Операция заменяет рисунок, кадры, свойства ПЛК и жесты только этого контейнера, затем строит его элементы
+тем же преобразованием, что и при загрузке. Компоненты внутри экземпляра закреплённого
+шаблона не получают снимок. В режиме просмотра версии редактирование заблокировано.
+
+Группа рисунка задаётся полем `parent`. В JSON координаты её членов заданы от компонента,
+на холсте — от группы. Поворот `rotation` действует на фигуру целиком, `rotate` задаёт
+поворот содержимого. При копировании новые ключи получают и группа, и её потомки.
+Ссылки из отличий кадров переносятся по карте ключей. При удалении соответствующие
+отличия удаляются вместе с фигурами. Один завершённый жест создаёт одну запись zundo.
+
+Вкладка «Вид» меняет поле в начальном кадре, если оно там переопределено, иначе в базе.
+Источник значения `props.source` всегда хранится в базе. Надпись сохраняет подстановки по имени,
+даже когда в представлении уже видны значения по умолчанию. Вкладка «События» правит
+`gestures` компонента, по одной записи на жест. Серверные действия выбираются по ключу.
+При повторном сохранении после конфликта замена уже изменённого жеста блокируется.
+
+Дерево Rust собирается из актуальных снимков всех редактируемых контейнеров.
+Для вставки используются мировые координаты и суммарный угол выбранного родителя.
+Узел экземпляра сцены хранит `rustInstance`, загруженная версия хранится отдельно в `rustTemplate`.
+Фигуры и компоненты внутри шаблона остаются только для чтения. Параметры `tagDefault`
+подставляются при отрисовке конкретного экземпляра. Уровни операторов и видимость действий
+передаются в `args` без изменения определения шаблона.
 
 ## Snapping (grid = 20)
 
@@ -108,6 +161,21 @@ When changing one side, keep the round-trip symmetric. There is a headless way t
 Дескриптор примитива хранит `label` и визуальные поля выбранного состояния, включая `text` и подписи. У свойств внутри `composition` сериализуется содержимое без серверных ID. При разборе компонента свойства снова сохраняются как строки новых узлов.
 
 **Server ids of nested entities must round-trip.** Every nested entity that the backend numbers carries a `serverId` next to its local `id`: `ComponentState.serverId`, `ElementScript.serverId`, `TagBinding.serverId`, `ElementEventEntry.serverId`. The local `id` is a uuid used as a React key and must never be sent. `transformElements` / `parseBindings` / `parseEvents` set `serverId` only when the backend actually sent one, and `buildComponentTree` emits `id` only when `serverId` exists. A missing id on an *existing* entity reads as "deleted and recreated" — history is lost and merging reports a phantom conflict; renaming without an id is the case that actually breaks. Bindings additionally echo the pair the server assigned (`componentPropertyId` + `componentPropertyName` → `component_property_id` + `component_property_name`): the name is what lets version restore survive a property being deleted and recreated, so never strip it. Anything that **clones** elements (`cloneElementsWithOffset` for paste/duplicate, `addTemplate` for placing a palette template) must strip all of them via the `detachServer*Ids` helpers — the copy is a new entity, and carrying the original's ids tells the server the entity moved. One deliberate exclusion: **nothing server-assigned goes inside an opaque blob** — neither the binding JSON in `script` nor the baked `composition` descriptors in `states[].image`, because those blobs are rebuilt on every save and compared whole during merge.
+
+## Библиотека шаблонов Rust
+
+Библиотека в шапке редактора читает версионируемые документы Rust. Правки JSON, создание,
+восстановление и удаление требуют `templateLibrary`. Сохранение и удаление проверяют номер
+базовой версии. Экземпляры продолжают ссылаться на закреплённые версии. С правом правки
+проекта можно перевести экземпляры на выбранную версию и увидеть снятые аргументы в отчёте.
+
+Ответ `upgrade` с HTTP 200 может содержать пропуски. Только записи из `scenes` обновляют
+версии и сбрасывают кэш. Для `skipped` показываются имя, идентификатор и ошибки полей.
+Если пропущены все схемы, отчёт показывает предупреждение. До версии 1.19 поле
+`skipped` отсутствовало, поэтому клиент подставляет пустой список.
+
+Автопривязка Rust принимает полный корень каталога. Отчёт показывает затронутые схемы,
+ненайденные устройства, отсутствующие поля и сохранённые прежние привязки.
 
 ## Вкладки и выбор проекта
 
