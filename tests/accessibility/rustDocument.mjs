@@ -1,0 +1,263 @@
+import { verifyTemplateGroups } from './rustTemplateGroups.mjs';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+
+// Для формы настроек нужен Rust-режим серверного layout. Все данные тестовые.
+export async function verifyRustDocument(browser, freePort, waitForServer) {
+  const host = '127.0.0.1';
+  const port = await freePort();
+  const origin = 'http://' + host + ':' + port;
+  let scene;
+  const mock = createServer(async (q, s) => {
+    s.setHeader('content-type', 'application/json');
+    const create = q.url.endsWith('/scenes') && q.method === 'POST';
+    const save = q.url.endsWith('/scenes/12') && q.method === 'PUT';
+    if (create || save) {
+      let body = '';
+      for await (const chunk of q) body += chunk;
+      const payload = JSON.parse(body);
+      if (save)
+        return s.end(
+          JSON.stringify({ document: payload.document, version: { versionNo: 2, kind: 'manual' } }),
+        );
+      const document = payload;
+      scene = { id: 12, name: document.name, versionNo: 1 };
+      s.statusCode = 201;
+      s.setHeader('Location', '/api/v1/editor/scenes/12');
+      return s.end(JSON.stringify({ document, version: { versionNo: 1, kind: 'manual' } }));
+    }
+    if (q.url.endsWith('/scenes')) return s.end(JSON.stringify({ items: scene ? [scene] : [] }));
+    s.end(
+      JSON.stringify(
+        q.url.includes('/auth/me')
+          ? { login: 'engineer', admin: true, templateLibrary: true }
+          : { items: [] },
+      ),
+    );
+  }).listen(0, host);
+  await once(mock, 'listening');
+  const proc = spawn(process.execPath, ['.next/standalone/server.js'], {
+    env: {
+      ...process.env,
+      PORT: String(port),
+      HOSTNAME: host,
+      RUST_GATEWAY_URL: 'http://' + host + ':' + mock.address().port,
+    },
+    stdio: 'inherit',
+    windowsHide: true,
+  });
+
+  try {
+    await waitForServer(origin, proc);
+    const context = await browser.newContext({
+      locale: 'ru-RU',
+      viewport: { width: 1440, height: 900 },
+      colorScheme: 'light',
+    });
+    try {
+      await context.addCookies([
+        { name: 'rust_access_token', value: 'fixture', url: origin },
+        { name: 'rust_access_expires_at', value: String(Date.now() + 3600000), url: origin },
+      ]);
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+
+      await context.addInitScript(() => localStorage.setItem('scada.lastProjectId', '27'));
+      const project = {
+        id: 27,
+        name: 'Насосная станция',
+        createdAt: '2026-01-02T10:00:00Z',
+        access: { projectId: 27, edit: true, operate: true, view: true, level: 5 },
+      };
+      const doc = {
+        v: 1,
+        addressPrefix: 'BR1.P1',
+        internalTags: [
+          {
+            key: 'a',
+            name: 'Расход',
+            valueType: 'int',
+            default: 0,
+            writers: [],
+            storage: { kind: 'computed', formula: 'return 1' },
+          },
+        ],
+      };
+      const writes = [];
+      await context.routeWebSocket('**/*', (ws) => ws.close());
+      await context.route('**/api/**', (route) => {
+        const url = new URL(route.request().url()).pathname.replace(/\/$/, '');
+        if (url.endsWith('/scene') || url.endsWith('/scene/12')) return route.continue();
+        if (url.endsWith('/settings')) {
+          if (route.request().method() === 'PUT') {
+            writes.push(route.request().postDataJSON());
+            const fail = (status, code, data) =>
+              route.fulfill({
+                status,
+                json: { status, type: 'urn:scada:problem:' + code, code, ...data },
+              });
+            if (writes.length === 1)
+              return fail(400, 'validation_failed', {
+                errors: [
+                  {
+                    field: 'document.internalTags[0].name',
+                    message: 'Имя занято в компоненте «Бак»',
+                  },
+                  {
+                    field: 'document.internalTags[0].storage.formula',
+                    message: 'Проверьте формулу',
+                  },
+                ],
+              });
+            if (writes.length === 2)
+              return fail(409, 'version_mismatch', { baseVersion: 7, currentVersion: 8 });
+          }
+          return route.fulfill({
+            json: { document: doc, version: { versionNo: 7 + Math.max(0, writes.length - 1) } },
+          });
+        }
+        const json = url.endsWith('/projects')
+          ? { items: [project] }
+          : url.endsWith('/branches')
+            ? ['BR1.P1', 'BR1.P2']
+            : url.endsWith('/me')
+              ? { login: 'engineer', admin: true, templateLibrary: true }
+              : [];
+        return route.fulfill({ json });
+      });
+
+      await page.goto(origin + '/editor');
+      const btn = (name) => page.getByRole('button', { name, exact: true });
+      await btn('Настройки проекта').click();
+      const dialog = page.getByRole('dialog', { name: 'Настройки проекта' }),
+        save = dialog.getByRole('button', { name: 'Сохранить', exact: true }),
+        history = btn('История настроек');
+      const prefix = dialog.getByRole('combobox', { name: 'Префикс адресов' }),
+        json = dialog.getByRole('textbox', { name: 'Остальные настройки JSON' });
+      const original = await json.inputValue();
+      assert.ok(!original.includes('addressPrefix'));
+      assert.ok(await save.isDisabled());
+      assert.ok(await history.isEnabled());
+      const choose = async (name) => {
+        await prefix.click();
+        await page.getByRole('option', { name, exact: true }).click();
+      };
+      await choose('BR1.P2');
+      assert.ok(await save.isEnabled());
+      assert.ok(await history.isDisabled());
+      await json.fill(JSON.stringify(doc));
+      await save.click();
+      await page.getByText('Удалите addressPrefix', { exact: false }).waitFor();
+      assert.equal(writes.length, 0);
+      await json.fill(original);
+      await choose('BR1.P1');
+      assert.ok(await save.isDisabled());
+      await dialog.getByRole('tab', { name: 'Скрипты' }).click();
+      const code = dialog.locator('.cm-content');
+      async function edit(text) {
+        await code.click();
+        await page.keyboard.press('ControlOrMeta+a');
+        await page.keyboard.insertText(text);
+      }
+      await edit('return (');
+      await dialog
+        .getByText(/Ошибка синтаксиса/)
+        .first()
+        .waitFor();
+      await save.click();
+      await btn('Вернуться к правке').click();
+      assert.equal(writes.length, 0);
+      await edit('return 42');
+      await dialog.getByText('Локальная проверка не нашла замечаний.').waitFor();
+      assert.ok(await history.isDisabled());
+      await choose('BR1.P2');
+      await save.click();
+      await dialog.getByText('Проект · Формула · Расход: Проверьте формулу').waitFor();
+      const tagName = dialog.getByRole('textbox', { name: 'Проект · Имя внутреннего тега' });
+      assert.equal(await tagName.inputValue(), 'Расход');
+      await dialog.getByText('Имя занято в компоненте «Бак»').waitFor();
+      await tagName.fill('Расход_2');
+      await save.click();
+      assert.equal(writes[1].document.internalTags[0].name, 'Расход_2');
+      await btn('Сравнить с версией 8').click();
+      await dialog.getByLabel('Документ на сервере').waitFor();
+      await dialog.getByRole('tab', { name: 'JSON' }).click();
+      assert.equal(
+        JSON.parse(await json.inputValue()).internalTags[0].storage.formula,
+        'return 42',
+      );
+      await dialog.getByRole('tab', { name: 'Скрипты' }).click();
+      await code.waitFor();
+
+      await save.click();
+      await btn('Сохранить поверх').click();
+      await dialog.waitFor({ state: 'hidden' });
+      assert.deepEqual(
+        writes.map((w) => w.basedOnVersion),
+        [7, 7, 8],
+      );
+      for (const w of writes) {
+        assert.equal(w.document.addressPrefix, 'BR1.P2');
+        assert.equal(w.document.internalTags[0].storage.formula, 'return 42');
+      }
+      await verifyEditorLayout(page);
+      await verifyTemplateGroups(page);
+      assert.deepEqual(errors, []);
+      console.log(
+        'Rust: префикс, скрипт, проверка и сохранение поверх просмотренной версии и вёрстка редактора проверены.',
+      );
+    } finally {
+      await context.close();
+    }
+  } finally {
+    proc.kill();
+    mock.close();
+  }
+}
+
+async function verifyEditorLayout(page) {
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('Новая схема').click();
+  const modal = page.getByRole('dialog');
+  await modal.getByRole('textbox').fill('Линия розлива');
+  await modal.getByRole('button', { name: 'Создать' }).click();
+  await page.getByRole('tab', { name: 'Палитра' }).click();
+  await page.getByText('Прямоугольник', { exact: true }).first().click();
+  const stage = page.locator('.konvajs-content').first();
+  await stage.click({ position: { x: 510, y: 300 } });
+  await button('Сохранить (есть изменения)').click();
+  await button('Сохранить — изменений нет').waitFor();
+
+  const header = page
+    .getByRole('heading', { name: 'Редактор', exact: true })
+    .locator('..')
+    .locator('..');
+  const panel = page.getByRole('complementary', { name: 'Свойства' }).locator('div').first();
+  const overflow = (element) => element.scrollWidth - element.clientWidth;
+  for (const width of [1024, 1200, 1211, 1280, 1440, 1640]) {
+    await page.setViewportSize({ width, height: 820 });
+    assert.equal(await header.evaluate(overflow), 0, 'Шапка при ширине ' + width);
+    for (const name of ['Настройки проекта', 'Документ схемы']) {
+      const action = button(name);
+      await action.waitFor();
+      assert.ok(
+        await action.evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          return document.elementFromPoint(rect.right - 6, rect.top + rect.height / 2) === el;
+        }),
+        name + ' при ширине ' + width,
+      );
+    }
+    for (const name of ['Вид', 'Теги', 'События']) {
+      await page.getByRole('tab', { name, exact: true }).click();
+      assert.equal(
+        await panel.evaluate(overflow),
+        0,
+        'Свойства — ' + name + ' при ширине ' + width,
+      );
+    }
+  }
+}
