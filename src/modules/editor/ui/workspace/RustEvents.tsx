@@ -4,6 +4,7 @@ import { editComponent } from '../../model/editRustProperty';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import type { GestureKind } from '@/shared/contracts/rust/GestureKind';
+import type { SceneArg } from '@/shared/contracts/rust/SceneArg';
 import type { UiAction } from '@/shared/contracts/rust/UiAction';
 import { SCRIPT_MAX_CHARS } from '@/shared/contracts/rust/constants';
 import { Button } from '@/shared/ui/Button';
@@ -101,16 +102,15 @@ function EventForm({ component, id, on, run }: Props & { on: GestureKind; run?: 
         run?.kind === 'action' ? run.args?.map((a) => [a.name, String(a.value)] as const) : [],
       ),
   );
-  const [args, setArgs] = useState(
-    run?.kind === 'openScene' && run.args?.length ? JSON.stringify(run.args) : '',
-  );
+  const [args, setArgs] = useState<SceneArg[]>(run?.kind === 'openScene' ? (run.args ?? []) : []);
   const selected = component.actions.find((a) => a.key === action);
   function apply() {
     try {
       let next: UiAction | undefined;
       if (kind === 'menu') next = { kind };
       if (kind === 'script') next = { kind, code };
-      if (kind === 'openScene') next = { kind, scene, args: readGestureArgs(args, 'openScene') };
+      if (kind === 'openScene')
+        next = { kind, scene, args: readGestureArgs(JSON.stringify(args), 'openScene') };
       if (kind === 'action' && selected) {
         const params = actionArguments(selected, values);
         next =
@@ -133,7 +133,7 @@ function EventForm({ component, id, on, run }: Props & { on: GestureKind; run?: 
           options={Object.entries(kinds).map(([value, label]) => ({ value, label }))}
           onValueChange={(v) => {
             setKind(v as keyof typeof kinds);
-            setArgs('');
+            setArgs([]);
           }}
         />
       </Field>
@@ -148,7 +148,7 @@ function EventForm({ component, id, on, run }: Props & { on: GestureKind; run?: 
             onValueChange={(v) => {
               setAction(v);
               setValues(new Map());
-              setArgs('');
+              setArgs([]);
             }}
             emptyText="В компоненте нет действий"
           />
@@ -170,20 +170,41 @@ function EventForm({ component, id, on, run }: Props & { on: GestureKind; run?: 
           value={scene || null}
           onValueChange={(v) => {
             setScene(v);
-            setArgs('');
+            setArgs([]);
           }}
           items={scenes.map((s) => ({ value: s.name, label: s.name }))}
           emptyText="Нет доступных схем"
         />
       )}
       {kind === 'openScene' && (
-        <Field size="sm" label="Параметры (JSON, необязательно)">
-          <Input
-            value={args}
-            placeholder='[{"param":"line","value":"A"}]'
-            onChange={(e) => setArgs(e.target.value)}
-          />
-        </Field>
+        <div className="space-y-2">
+          {args.map((arg, i) => (
+            <div key={i} className="space-y-1">
+              <Field label={'Параметр ' + (i + 1)} size="sm">
+                <Input
+                  value={arg.param}
+                  onChange={(e) =>
+                    setArgs(args.map((a, j) => (j === i ? { ...a, param: e.target.value } : a)))
+                  }
+                />
+              </Field>
+              <Field label={'Значение ' + (i + 1)} size="sm">
+                <Input
+                  value={arg.value}
+                  onChange={(e) =>
+                    setArgs(args.map((a, j) => (j === i ? { ...a, value: e.target.value } : a)))
+                  }
+                />
+              </Field>
+              <Button size="sm" onClick={() => setArgs(args.filter((_, j) => j !== i))}>
+                Удалить параметр
+              </Button>
+            </div>
+          ))}
+          <Button size="sm" onClick={() => setArgs([...args, { param: '', value: '' }])}>
+            Добавить параметр схемы
+          </Button>
+        </div>
       )}
       {kind === 'script' && (
         <Field label="Код скрипта" size="sm">

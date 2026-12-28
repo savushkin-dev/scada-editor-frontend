@@ -65,6 +65,12 @@ export async function verifyAppearance(page, stage) {
   assert.equal((await selected.getAttribute('points')).split(' ').length, 12);
   await panel.getByRole('button', { name: 'Создать компонент', exact: true }).click();
   await page.locator('[data-rust-contour="group"] polygon').waitFor({ state: 'attached' });
+  const visible = panel.getByLabel('Показывать фигуру', { exact: true });
+  await visible.uncheck();
+  await page.getByRole('tab', { name: 'Свойства', exact: true }).click();
+  await page.getByRole('tab', { name: 'Визуал', exact: true }).click();
+  assert.equal(await visible.isChecked(), false);
+  await visible.check();
   await verifyNavigation(page, stage, panel);
   await panel.getByRole('button', { name: 'Разобрать компонент', exact: true }).click();
   await verifyMenu(page, stage);

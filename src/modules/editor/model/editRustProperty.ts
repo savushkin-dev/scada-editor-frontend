@@ -26,15 +26,24 @@ export function editComponent(
   if (!isEqual(next, current)) store.setState({ elements: replaceRustDrawing(elements, id, next) });
 }
 
-export function editRustProperty(id: string, edit: PropertyEdit) {
+export function editRustProperty(id: string, edit: PropertyEdit, ownerId?: string) {
   const store = editorStore();
   const { elements, selectedIds, isSaving } = store.getState();
-  if (!canEditRustDraft() || isSaving || selectedIds.length !== 1 || selectedIds[0] !== id)
+  if (
+    !canEditRustDraft() ||
+    isSaving ||
+    selectedIds.length !== 1 ||
+    selectedIds[0] !== (ownerId ?? id)
+  )
     return false;
   const ref = elements.find((e) => e.key === id)?.rustShape;
   if (!ref) return false;
   const parent = elements.find((e) => e.rustDrawing?.key === ref.component);
-  if (!parent?.rustDrawing) return false;
+  if (
+    !parent?.rustDrawing ||
+    (ownerId !== undefined && (ownerId !== parent.key || !('style' in edit)))
+  )
+    return false;
   try {
     const c = parent.rustDrawing;
     const frame = activeFrame(c, parent.key, store.getState().rustFrames);

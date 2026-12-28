@@ -5,7 +5,7 @@ import { Tabs, tabPanelProps } from '@/shared/ui/Tabs';
 import { RustComponentActions, RustGroupControls } from './RustComponentActions';
 import { ComponentTools } from './RustComponentTools';
 import { previewElements } from '../../model/rustFramePreview';
-import { RustNodeProperties } from './RustNodeProperties';
+import { RustComponentPanel } from './RustComponentPanel';
 import { RustAppearance } from './RustAppearance';
 import { RustTagBinding } from './RustTagBinding';
 import { RustEvents } from './RustEvents';
@@ -158,15 +158,6 @@ export function RustDraftProperties() {
               node={node}
             />
           )}
-          {root?.rustDrawing && (
-            <ComponentTools
-              key={root.key}
-              id={root.key}
-              root
-              component={root.rustDrawing}
-              disabled={gone || isSaving || !draft}
-            />
-          )}
           <PickerSelect
             aria-label="Фигура"
             className="w-full"
@@ -176,7 +167,7 @@ export function RustDraftProperties() {
             items={items}
             onValueChange={(key) => selectMultiple([key])}
           />
-          {owner && owner !== root && component && (
+          {shape && owner && owner !== root && component && (
             <ComponentTools
               key={'tools:' + owner.key}
               id={owner.key}
@@ -186,7 +177,7 @@ export function RustDraftProperties() {
             />
           )}
           {node && (
-            <fieldset key={node.key} disabled={isSaving} className="min-w-0 space-y-3">
+            <RustComponentPanel node={node} disabled={isSaving || gone || !draft}>
               <div className="grid grid-cols-2 gap-2">
                 {(Object.keys(fields) as (keyof Box)[]).map((axis) => (
                   <Field key={axis} label={fields[axis]} size="sm" className="min-w-0">
@@ -198,8 +189,17 @@ export function RustDraftProperties() {
                   </Field>
                 ))}
               </div>
-              <RustNodeProperties node={node} />
-            </fieldset>
+            </RustComponentPanel>
+          )}
+          {root?.rustDrawing && (
+            <ComponentTools
+              key={root.key}
+              id={root.key}
+              root
+              collapsed={!!node?.rustDrawing}
+              component={root.rustDrawing}
+              disabled={gone || isSaving || !draft}
+            />
           )}
           {count > 1 && <p className="text-sm">Выбрано фигур — {count}</p>}
           {shape && component && item && (

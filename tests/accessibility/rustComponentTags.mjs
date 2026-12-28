@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict';
+
 export async function verifyComponentTags(page) {
   const button = (name) => page.getByRole('button', { name, exact: true });
   const dialog = page.getByRole('dialog');
@@ -35,6 +37,17 @@ export async function verifyComponentTags(page) {
     .locator('.konvajs-content')
     .first()
     .click({ position: { x: 810, y: 370 } });
+  const tabs = page.getByRole('tablist', { name: 'Вкладки панели свойств' });
+  assert.deepEqual(await tabs.getByRole('tab').allTextContents(), [
+    'Визуал', 'Состояния', 'Свойства', 'Скрипты', 'Привязки', 'События',
+  ]);
+  const panel = page.getByRole('complementary', { name: 'Свойства' });
+  const layer = panel.getByLabel('Порядок слоя', { exact: true });
+  await layer.fill('7');
+  await layer.press('Tab');
+  await tabs.getByRole('tab', { name: 'Свойства', exact: true }).click();
+  await panel.getByLabel('Имя компонента', { exact: true }).fill('Привод');
+  await button('Применить имя и устройство').click();
   await button('Теги компонента · 0').click();
   await button('Добавить внутренний тег').click();
   await field('Имя тега').fill('Режим');

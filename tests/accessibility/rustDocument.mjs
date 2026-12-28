@@ -265,6 +265,9 @@ export async function verifyRustDocument(browser, freePort, waitForServer) {
       assert.deepEqual(savedRoot.properties[0].tag, { relative: 'ST' });
       assert.equal(savedRoot.properties[0].default, 3);
       const child = savedRoot.children[0].component;
+      assert.equal(child.zIndex, 7);
+      assert.equal(child.name, 'Привод');
+      assert.deepEqual(child.gestures.find((g) => g.on === 'click').run, { kind: 'menu' });
       assert.deepEqual(savedRoot.monitorMenu, { width: 200, fontSize: 14, itemHeight: 32 });
       assert.deepEqual(child.monitorMenu, { width: 260 });
       assert.equal(child.frames[0].name, 'Пуск');

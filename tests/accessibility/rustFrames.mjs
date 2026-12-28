@@ -4,6 +4,8 @@ export async function chooseFrame(page, label, name) {
   await page.getByRole('option', { name, exact: true }).click();
 }
 export async function verifyChildFrame(page) {
+  await page.getByText('Настройки корня схемы', { exact: true }).click();
+  await page.getByRole('tab', { name: 'Состояния', exact: true }).click();
   await page.getByRole('button', { name: 'Кадры компонента · 0', exact: true }).click();
   await page.getByRole('textbox', { name: 'Имя кадра' }).fill('Пуск');
   await page.getByRole('button', { name: 'Добавить кадр', exact: true }).click();
@@ -14,6 +16,8 @@ export async function verifyChildFrame(page) {
     .click();
   await chooseFrame(page, 'Кадр компонента', 'Базовый рисунок');
   await chooseFrame(page, 'Кадр компонента', 'Пуск');
+  if (process.env.SCADA_PANEL_SCREENSHOT)
+    await page.screenshot({ path: process.env.SCADA_PANEL_SCREENSHOT, animations: 'disabled' });
 }
 export async function verifyFrames(page) {
   const button = (name) => page.getByRole('button', { name, exact: true });

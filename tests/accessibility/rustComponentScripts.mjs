@@ -12,7 +12,9 @@ export async function verifyComponentScripts(page) {
     await button('Применить к схеме').click();
     await dialog.getByText(name, { exact: true }).waitFor();
   }
-  await button('Скрипты компонента · 0').click();
+  const tab = (name) => page.getByRole('tab', { name, exact: true }).click();
+  await tab('Привязки');
+  await button('Привязки компонента · 0').click();
   await button('Добавить привязку').click();
   await field('Имя скрипта').fill('Индикация');
   await dialog.getByRole('textbox', { name: /Пути запуска/ }).fill('Режим');
@@ -20,6 +22,9 @@ export async function verifyComponentScripts(page) {
   await dialog.getByText(/Ошибка синтаксиса/).waitFor();
   await code('const mode = self.Режим;');
   await save('Индикация');
+  await close();
+  await tab('Скрипты');
+  await button('Скрипты компонента · 0').click();
   await button('Добавить реакцию').click();
   await field('Имя скрипта').fill('Сброс');
   await field('Путь запуска').fill('$parent.Status');
@@ -27,6 +32,13 @@ export async function verifyComponentScripts(page) {
   await code('self.Режим = 0;');
   await save('Сброс');
   await close();
+  await tab('События');
+  await page.getByRole('combobox', { name: 'Щелчок', exact: true }).click();
+  await page.getByRole('option', { name: 'Открыть меню' }).click();
+  await button('Применить событие').click();
+  await page.getByText('Событие применено к компоненту').first().waitFor();
+  await tab('Визуал');
+  await page.getByText('Настройки корня схемы', { exact: true }).click();
   await button('Скрипты корня схемы · 0').click();
   await button('Добавить действие').click();
   await field('Имя скрипта').fill('Установить');

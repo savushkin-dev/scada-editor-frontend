@@ -14,10 +14,12 @@ export function RustAppearance({
   component,
   shape,
   id,
+  ownerId,
 }: {
   component: Component;
   shape: Shape;
   id: string;
+  ownerId?: string;
 }) {
   const { kind } = shape;
   if (kind === 'group')
@@ -28,7 +30,7 @@ export function RustAppearance({
     );
   const props = { ...shape.props, ...initialProps(component, shape) };
   const change = (style: Extract<PropertyEdit, { style: unknown }>['style']) =>
-    editRustProperty(id, { style });
+    editRustProperty(id, { style }, ownerId);
   function color(
     field:
       | 'color'

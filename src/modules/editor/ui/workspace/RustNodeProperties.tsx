@@ -134,7 +134,10 @@ function Parameter({
   );
 }
 
-export function RustNodeProperties({ node }: Props) {
+export function RustNodeProperties({
+  node,
+  section,
+}: Props & { section?: 'placement' | 'address' }) {
   const elements = useEditorStore((s) => s.elements);
   const instance = node.rustInstance;
   const doc = node.rustTemplate?.document;
@@ -152,7 +155,7 @@ export function RustNodeProperties({ node }: Props) {
           {doc.name} · версия {instance.template.version}
         </p>
       )}
-      {parent && parents.length > 1 && (
+      {section !== 'address' && parent && parents.length > 1 && (
         <Field label="Родитель (координаты от него)" size="sm">
           <PickerSelect
             aria-label="Родитель компонента"
@@ -164,7 +167,7 @@ export function RustNodeProperties({ node }: Props) {
           />
         </Field>
       )}
-      {node.rustDrawing && (
+      {section !== 'address' && node.rustDrawing && (
         <Button
           size="sm"
           variant="primary"
@@ -179,7 +182,9 @@ export function RustNodeProperties({ node }: Props) {
           Добавлять внутрь
         </Button>
       )}
-      <Address key={JSON.stringify([node.label, data.device, instance?.label])} node={node} />
+      {section !== 'placement' && (
+        <Address key={JSON.stringify([node.label, data.device, instance?.label])} node={node} />
+      )}
       {instance && doc && (
         <div className="space-y-3 border-t border-border pt-3">
           <p className="text-xs text-muted-foreground">

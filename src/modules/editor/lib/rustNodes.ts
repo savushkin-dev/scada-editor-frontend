@@ -61,6 +61,7 @@ export type NodeChange =
   | 'duplicate'
   | {
       place?: Partial<Place>;
+      zIndex?: number;
       label?: string;
       device?: Device | null;
       args?: ParamArg[];
@@ -91,6 +92,15 @@ export function changeNode(root: Component, parentKey: string, key: string, chan
     return data.key;
   }
   const data = payload(current);
+  if (change.zIndex !== undefined) {
+    if (
+      !Number.isInteger(change.zIndex) ||
+      change.zIndex < -2147483648 ||
+      change.zIndex > 2147483647
+    )
+      throw Error('Введите целый номер слоя в диапазоне i32.');
+    data.zIndex = change.zIndex;
+  }
   if (change.place) data.place = { ...data.place, ...change.place };
   if (change.label !== undefined) {
     const name = change.label.trim();

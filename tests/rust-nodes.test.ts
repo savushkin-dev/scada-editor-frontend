@@ -234,6 +234,33 @@ it('переносит узел в другой компонент, не доп�
   expect(root.children).toHaveLength(2);
   validateTree(root);
 });
+it('визуал выбранного компонента меняет только его рисунок и слой', async () => {
+  const { scene, elements } = await open();
+  await placeRustShape(scene, 'rectangle', 20, 20);
+  const outside = selected();
+  await placeRustNode(scene, 'component', { x: 200, y: 120 });
+  const owner = selected();
+  await placeRustShape(scene, 'rectangle', 240, 160, owner);
+  const inside = selected();
+  store.getState().select(owner);
+  const edit = { style: { opacity: 0.4 } };
+  expect(editRustProperty(outside, edit, owner)).toBe(false);
+  expect(editRustProperty(inside, edit)).toBe(false);
+  expect(editRustProperty(inside, edit, owner)).toBe(true);
+  expect(editRustNode(owner, { zIndex: 1.5 })).toBe(false);
+  expect(editRustNode(owner, { zIndex: -3 })).toBe(true);
+  expect(selected()).toBe(owner);
+  const saved = applyRustPositionEdits(
+    document,
+    collectRustPositionEdits(document, elements, current()),
+  );
+  expect(saved.root.children[0]).toMatchObject({
+    component: { zIndex: -3, drawing: [{ props: { opacity: 0.4 } }] },
+  });
+  expect(saved.root.drawing[0].props.opacity).not.toBe(0.4);
+  store.setState({ sceneSource: 'release' });
+  expect(editRustProperty(inside, { style: { opacity: 1 } }, owner)).toBe(false);
+});
 it('не перезаписывает поддерево при параллельной правке', async () => {
   const { scene, elements } = await open();
   await placeRustNode(scene, 'component', { x: 20, y: 20 });

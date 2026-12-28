@@ -21,12 +21,14 @@ export default function RustScriptDialog({
   id,
   disabled,
   title,
+  scope,
   close,
 }: {
   component: Component;
   id: string;
   disabled: boolean;
   title: string;
+  scope?: 'scripts' | 'bindings';
   close: () => void;
 }) {
   const [form, setForm] = useState<{ original: Component; data: ScriptFields; dirty: boolean }>();
@@ -110,63 +112,65 @@ export default function RustScriptDialog({
             />
           </>
         ) : (
-          (['binding', 'action', 'reaction'] as const).map((kind) => {
-            const list = component[groups[kind]];
-            return (
-              <section className="space-y-2 border-b border-border pb-3" key={kind}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-medium">
-                    {{ binding: 'Привязки', action: 'Действия', reaction: 'Реакции' }[kind]} (
-                    {list.length})
-                  </h3>
-                  <Button size="sm" variant="secondary" onClick={() => start(scriptFields(kind))}>
-                    {
+          (['binding', 'action', 'reaction'] as const)
+            .filter((kind) => !scope || (scope === 'bindings') === (kind === 'binding'))
+            .map((kind) => {
+              const list = component[groups[kind]];
+              return (
+                <section className="space-y-2 border-b border-border pb-3" key={kind}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-medium">
+                      {{ binding: 'Привязки', action: 'Действия', reaction: 'Реакции' }[kind]} (
+                      {list.length})
+                    </h3>
+                    <Button size="sm" variant="secondary" onClick={() => start(scriptFields(kind))}>
                       {
-                        binding: 'Добавить привязку',
-                        action: 'Добавить действие',
-                        reaction: 'Добавить реакцию',
-                      }[kind]
-                    }
-                  </Button>
-                </div>
-                {list.map((item) => (
-                  <div
-                    key={item.key}
-                    className="flex flex-wrap items-center gap-2 rounded-lg bg-muted p-2"
-                  >
-                    <div className="min-w-0 flex-1 break-all">
-                      <p className="font-medium">{item.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {'enabled' in item
-                          ? item.enabled
-                            ? 'Включена'
-                            : 'Выключена'
-                          : 'level' in item
-                            ? 'Уровень ' +
-                              item.level +
-                              (item.inMenu ? ' · В меню' : '') +
-                              ' · Аргументов ' +
-                              item.args.length
-                            : item.trigger + ' → ' + item.writes.join(', ')}
-                      </p>
-                    </div>
-                    <Button size="sm" onClick={() => start(scriptFields(kind, item))}>
-                      Изменить
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="danger"
-                      onClick={() => void apply(scriptFields(kind, item), true)}
-                    >
-                      Удалить
+                        {
+                          binding: 'Добавить привязку',
+                          action: 'Добавить действие',
+                          reaction: 'Добавить реакцию',
+                        }[kind]
+                      }
                     </Button>
                   </div>
-                ))}
-              </section>
-            );
-          })
+                  {list.map((item) => (
+                    <div
+                      key={item.key}
+                      className="flex flex-wrap items-center gap-2 rounded-lg bg-muted p-2"
+                    >
+                      <div className="min-w-0 flex-1 break-all">
+                        <p className="font-medium">{item.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {'enabled' in item
+                            ? item.enabled
+                              ? 'Включена'
+                              : 'Выключена'
+                            : 'level' in item
+                              ? 'Уровень ' +
+                                item.level +
+                                (item.inMenu ? ' · В меню' : '') +
+                                ' · Аргументов ' +
+                                item.args.length
+                              : item.trigger + ' → ' + item.writes.join(', ')}
+                        </p>
+                      </div>
+                      <Button size="sm" onClick={() => start(scriptFields(kind, item))}>
+                        Изменить
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={() => void apply(scriptFields(kind, item), true)}
+                      >
+                        Удалить
+                      </Button>
+                    </div>
+                  ))}
+                </section>
+              );
+            })
         )}
-        {!form && (
+        {!form && !scope && (
           <details>
             <summary className="cursor-pointer font-medium">События компонента</summary>
             <div className="mt-3 space-y-3">

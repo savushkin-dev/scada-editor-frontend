@@ -29,7 +29,7 @@ export function readGestureArgs(raw: string, target: 'openScene'): SceneArg[];
 export function readGestureArgs(raw: string, target: Action): ActionArg[];
 export function readGestureArgs(raw: string, target: 'openScene' | Action) {
   const fail = (): never => {
-    throw new Error('Проверьте JSON, имена и типы параметров события.');
+    throw new Error('Проверьте имена и значения параметров события. Имена не должны повторяться.');
   };
   let list: unknown;
   try {
