@@ -1,5 +1,6 @@
 'use client';
 
+import { RustConflictDetails } from './RustConflictDetails';
 import { AlertTriangle } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useEditorStore } from '../../model/editorStore';
@@ -116,7 +117,7 @@ export default function SaveConflictDialog() {
                 void saveOverConflict();
               }}
             >
-              {isRustDraft ? 'Применить мои координаты' : 'Сохранить поверх'}
+              {isRustDraft ? 'Применить мои правки' : 'Сохранить поверх'}
             </Button>
           )}
         </>
@@ -124,7 +125,7 @@ export default function SaveConflictDialog() {
     >
       {overwriteBlocked && isRustDraft && (
         <p className="mb-3 text-sm">
-          В новой версии удалена изменённая фигура. Ваши координаты остались в этой вкладке.
+          В новой версии удалена изменённая фигура. Ваши правки остались в этой вкладке.
         </p>
       )}
       {overwriteBlocked && !isRustDraft && (
@@ -143,6 +144,12 @@ export default function SaveConflictDialog() {
       {rows.length ? (
         <ul className="space-y-3 text-sm">
           {rows.map((c, i) => {
+            if ('items' in c)
+              return (
+                <li key={i} className="rounded-md border border-border p-3">
+                  <RustConflictDetails row={c} login={login} />
+                </li>
+              );
             const state =
               c.entity === 'component_state' || c.entity === 'state'
                 ? { path: c.path, circlePaths }
@@ -162,7 +169,7 @@ export default function SaveConflictDialog() {
             return (
               <li key={`${c.path}-${i}`} className="rounded-md border border-border p-3">
                 <div className="font-medium [overflow-wrap:anywhere]">
-                  {c.label ?? formatConflictPath(c.path)}
+                  {formatConflictPath(c.path)}
                 </div>
                 <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                   {entity} · {kind}
@@ -201,7 +208,7 @@ export default function SaveConflictDialog() {
         !incomplete && (
           <p className="text-sm text-muted-foreground">
             {isRustDraft
-              ? 'Сервер не прислал список расхождений. Можно применить свои изменения координат к текущей версии.'
+              ? 'Сервер не прислал список расхождений. Можно применить свои фигуры и координаты к текущей версии.'
               : `Список расхождений сервер не прислал. Откройте версию ${current_version ?? '—'}, чтобы сравнить, и решите: сохранить своё поверх или отказаться и перенести правки вручную.`}
           </p>
         )
