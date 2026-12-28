@@ -92,7 +92,7 @@ function GroupNode({ group, ctx, state }: GroupNodeProps) {
   const rendered = getRenderedElementWith(group, state.stateId, state.runtime);
   // У Rust контур выделения отрисован поверх холста с учётом видимого рисунка.
   const showFrame =
-    isActiveGroup || (isSelected && !group.rustDrawing && !group.rustShape && !group.rustInstance);
+    (isActiveGroup || isSelected) && !group.rustDrawing && !group.rustShape && !group.rustInstance;
 
   return (
     <Group

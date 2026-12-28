@@ -33,6 +33,7 @@ export async function verifyGroup(page, stage) {
   assert.ok(Number(await field('Ширина').inputValue()) > w);
   await page.keyboard.press('Control+a');
   await page.getByText('Выбрано фигур — 2').waitFor();
+  assert.equal(await page.locator('[data-highlight="selected"]').count(), 2);
   await page.keyboard.press('Escape');
   await exit.waitFor({ state: 'hidden' });
   await enter.waitFor();

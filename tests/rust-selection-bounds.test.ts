@@ -1,3 +1,4 @@
+import { focusDrawing } from '@/modules/editor/model/rustFramePreview';
 import { expect, it } from 'vitest';
 import { bindActiveStateReader, measureText, renderLoadedRustScene } from '@/core/scene';
 import type { Component } from '@/shared/contracts/rust/Component';
@@ -114,4 +115,84 @@ it('измеряет текст текущего кадра, включая фи
   expect(geometry(root.drawing[0], root.frames[0].overrides[0].props)).toMatchObject(size);
   root.drawing[0].props.autoWidth = false;
   expect(layout(root)[0].w).toBe(300);
+});
+
+it('пропускает щелчок сквозь просвет и надпись к соседней трубе', () => {
+  const root = component(
+    { key: 'pipe', kind: 'line', props: { x1: 0, y1: 30, x2: 200, y2: 30 } },
+    { key: 'g', kind: 'group', props: { x: 0, y: 0, w: 200, h: 70, zIndex: 2 } },
+    { key: 'a', kind: 'circle', parent: 'g', props: { radius: 30 } },
+    { key: 'b', kind: 'rectangle', parent: 'g', props: { x: 150, w: 50, h: 60 } },
+    { key: 'label', kind: 'text', parent: 'g', props: { x: 75, y: 25, text: 'Бак' } },
+  );
+  const items = layout(root);
+  const hit = (x: number, y: number) => hitBox(items, [], { x, y }, 1)?.box;
+  expect(hit(30, 30)).toBe(items[1]);
+  expect(hit(160, 30)).toBe(items[1]);
+  expect(hit(2, 2)).toBeUndefined();
+  expect(hit(80, 30)).toBe(items[0]);
+  expect(hit(90, 45)).toBeUndefined();
+  expect(items[1].textOnly).toBe(false);
+  root.drawing.splice(2, 2);
+  const label = layout(root);
+  expect(label[1].textOnly).toBe(true);
+  expect(hitBox(label, [], { x: 80, y: 30 }, 1)?.box).toBe(label[1]);
+  expect(hitBox(label, [], { x: 145, y: 33 }, 1)?.box).toBe(label[0]);
+});
+
+it('в повёрнутой группе проверяет отражённый многоугольник без заливки', () => {
+  const items = layout(
+    component(
+      { key: 'g', kind: 'group', props: { x: 200, y: 40, w: 100, h: 100, rotation: 90 } },
+      {
+        key: 'tri',
+        parent: 'g',
+        kind: 'polygon',
+        props: { x: 200, y: 40, w: 100, h: 100, flipX: true, points: [0, 0, 100, 0, 0, 100] },
+      },
+    ),
+  );
+  expect(hitBox(items, [], { x: 180, y: 120 }, 1)?.box).toBe(items[0]);
+  expect(hitBox(items, [], { x: 120, y: 60 }, 1)).toBeUndefined();
+});
+
+it('допуск наклонной линии задан в экранных пикселях', () => {
+  const items = layout(
+    component({
+      key: 'd',
+      kind: 'line',
+      props: { x1: 10, y1: 10, x2: 110, y2: 110, strokeWidth: 1 },
+    }),
+  );
+  for (const zoom of [0.25, 1, 4]) {
+    expect(hitBox(items, [], { x: 60, y: 60 + 5 / zoom }, zoom)).toBeDefined();
+    expect(hitBox(items, [], { x: 60, y: 60 + 7 / zoom }, zoom)).toBeUndefined();
+  }
+});
+
+it('приглушает окружение и соседей только в проекции открытого компонента', () => {
+  const root = component({ key: 'bg', kind: 'rectangle', props: { opacity: 0.5 } });
+  const inner = component(
+    { key: 'a', kind: 'circle', props: {} },
+    { key: 'b', kind: 'rectangle', props: {} },
+  );
+  inner.key = 'child';
+  root.children.push({ component: inner });
+  const elements = renderLoadedRustScene(
+    { v: 1, name: 'Схема', params: [], canvas: { w: 500, h: 400 }, root },
+    1,
+    new Map(),
+  );
+  const group = elements.find((e) => e.rustDrawing?.key === 'child')!;
+  const a = elements.findIndex((e) => e.rustShape?.shape === 'a');
+  const b = elements.findIndex((e) => e.rustShape?.shape === 'b');
+  const bg = elements.findIndex((e) => e.rustShape?.shape === 'bg');
+  const entered = focusDrawing(elements, group.key, []);
+  expect(entered[bg]).toMatchObject({ opacity: 0.15 });
+  expect(entered[b]).toBe(elements[b]);
+  const selected = focusDrawing(elements, group.key, [elements[a].key]);
+  expect(selected[a]).toBe(elements[a]);
+  expect(selected[b]).toMatchObject({ opacity: 0.3 });
+  expect(elements[b]).not.toHaveProperty('opacity');
+  expect(focusDrawing(elements, null, [])).toBe(elements);
 });

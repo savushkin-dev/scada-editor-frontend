@@ -1,4 +1,5 @@
 import { getRenderedElement, sortByZIndex, type DiagramElement } from '@/core/scene';
+import { hitOutline } from './rustHit';
 import { bounds, measuredBox, turn, type Box } from './rustGeometry';
 type Point = { x: number; y: number };
 export type HandleBox = Box & {
@@ -11,6 +12,8 @@ export type HandleBox = Box & {
   node?: boolean;
   offset?: Point;
   parts?: HandleBox[];
+  view: DiagramElement;
+  textOnly: boolean;
 };
 export const localPoint = (box: Box, p: Point) => turn(p.x - box.x, p.y - box.y, -box.rotation);
 
@@ -39,6 +42,8 @@ export function canvasScope(elements: DiagramElement[], activeGroupKey: string |
     const node = !!el.rustInstance || !!el.rustDrawing;
     const box: HandleBox = {
       key: el.key,
+      view,
+      textOnly: view.type === 'text',
       node,
       parent: el.parentKey,
       localX,
@@ -52,14 +57,15 @@ export function canvasScope(elements: DiagramElement[], activeGroupKey: string |
       h: measured?.h ?? Math.max(view.h || 40, 1),
       round: el.type === 'circle' || el.type === 'arc',
     };
-    if (el.type === 'group' && !el.rustInstance) {
+    if (el.type === 'group') {
       if (el !== root && el.key === activeGroupKey) container = box;
-      const children = (el.rustDrawing ? [...el.composition, ...el.children] : el.children)
+      const children = [...el.composition, ...el.children]
         .map((key) => index.get(key))
-        .filter((e): e is DiagramElement => !!(e?.rustShape || e?.rustDrawing || e?.rustInstance));
+        .filter((e): e is DiagramElement => !!e);
       box.parts = sortByZIndex(children)
         .map((child) => visit(child, { x, y }, rotation))
         .filter((b): b is HandleBox => !!b);
+      box.textOnly = box.parts.length > 0 && box.parts.every((b) => b.textOnly);
     }
     return box;
   }
@@ -84,7 +90,7 @@ export function hitBox(items: HandleBox[], selected: string[], point: Point, zoo
   }
   for (let i = items.length - 1; i >= 0; i--) {
     const box = items[i];
-    if (containsPoint(box, point, 4 / zoom)) return { box, mode: 'move' } as const;
+    if (hitOutline(box, localPoint(box, point), zoom)) return { box, mode: 'move' } as const;
   }
 }
 export function dragChange(

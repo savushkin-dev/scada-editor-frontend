@@ -58,6 +58,19 @@ function preview(box: HandleBox, drag: Drag | null): Box {
   return { ...box, ...change };
 }
 
+function pointerSelection(
+  e: PointerEvent<HTMLDivElement>,
+  box: HandleBox | undefined,
+  selected: HandleBox[],
+) {
+  if (!box) return e.shiftKey ? selected : [];
+  const same = selected.filter((b) => b.parent === box.parent && !b.node && !box.node);
+  const included = same.includes(box);
+  if (e.shiftKey || e.ctrlKey || e.metaKey)
+    return included ? same.filter((b) => b !== box) : [...same, box];
+  return included ? same : [box];
+}
+
 export function useRustPointer(enabled: boolean) {
   const edit = useCurrentProjectGrant().edit;
   const elements = useEditorStore((s) => (enabled ? previewElements(s) : null));
@@ -72,6 +85,7 @@ export function useRustPointer(enabled: boolean) {
     [elements, active],
   );
   const [drag, setDrag] = useState<Drag | null>(null);
+  const [hover, setHover] = useState<HandleBox>();
   const context = useRustMenu();
   useRustKeys(enabled && edit && !context.menu, !!drag);
   useEffect(() => {
@@ -115,22 +129,10 @@ export function useRustPointer(enabled: boolean) {
       )
         return;
       e.preventDefault();
+      setHover(undefined);
       const point = position(e);
       const hit = hitBox(boxes, ids, point, zoom);
-      let group: HandleBox[] = [];
-      if (hit) {
-        const { box } = hit;
-        const same = selected.filter((b) => b.parent === box.parent && !b.node && !box.node);
-        const included = same.includes(box);
-        group =
-          e.shiftKey || e.ctrlKey || e.metaKey
-            ? included
-              ? same.filter((b) => b !== box)
-              : [...same, box]
-            : included
-              ? same
-              : [box];
-      } else if (e.shiftKey) group = selected;
+      const group = pointerSelection(e, hit?.box, selected);
       useEditorStore.getState().selectMultiple(group.map((b) => b.key));
       if (hit && !group.includes(hit.box)) return;
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -144,7 +146,19 @@ export function useRustPointer(enabled: boolean) {
         source: elements,
       });
     },
+    onPointerLeave() {
+      setHover(undefined);
+    },
     onPointerMove(e: PointerEvent<HTMLDivElement>) {
+      if (!drag) {
+        const overCanvas = e.target instanceof HTMLElement && e.target.closest('.konvajs-content');
+        const hit =
+          overCanvas && !e.buttons && e.pointerType !== 'touch'
+            ? hitBox(boxes, ids, position(e), zoom)
+            : undefined;
+        setHover(hit?.mode === 'move' ? hit.box : undefined);
+        return;
+      }
       if (drag?.id === e.pointerId) setDrag({ ...drag, point: position(e), precise: e.altKey });
     },
     onPointerCancel() {
@@ -201,18 +215,13 @@ export function useRustPointer(enabled: boolean) {
       fill="none"
       strokeWidth={1.6}
     >
-      {boxes
-        .filter((b) => b.node && !ids.includes(b.key))
-        .map((b) => (
-          <rect
-            key={b.key}
-            transform={`translate(${x + b.x * zoom} ${y + b.y * zoom}) rotate(${b.rotation})`}
-            width={b.w * zoom}
-            height={b.h * zoom}
-            strokeOpacity={0.45}
-            strokeDasharray="4 4"
-          />
-        ))}
+      {hover && !drag && !context.menu && boxes.includes(hover) && !ids.includes(hover.key) && (
+        <g
+          transform={`translate(${x + hover.x * zoom} ${y + hover.y * zoom}) rotate(${hover.rotation})`}
+        >
+          <RustContour item={hover} box={hover} zoom={zoom} hover />
+        </g>
+      )}
       {selected.map((item) => {
         const box = preview(item, drag?.source === elements ? drag : null);
         const w = box.w * zoom,
@@ -222,10 +231,9 @@ export function useRustPointer(enabled: boolean) {
             key={item.key}
             transform={`translate(${x + box.x * zoom} ${y + box.y * zoom}) rotate(${box.rotation})`}
           >
-            <RustContour elements={elements} item={item} box={box} zoom={zoom} />
+            <RustContour item={item} box={box} zoom={zoom} />
             {selected.length === 1 && (
               <>
-                <path d={`M${w / 2},0 v-26`} />
                 <circle cx={w / 2} cy={-26} r={5} className="fill-card" />
                 <rect x={w - 5} y={h - 5} width={10} height={10} className="fill-card" />
               </>

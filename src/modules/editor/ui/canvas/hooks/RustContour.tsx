@@ -1,55 +1,15 @@
 import { useId } from 'react';
-import {
-  measureText,
-  rustMirror,
-  circleRadius,
-  parseCurvePoints,
-  GRID,
-  getElementIndex,
-  type DiagramElement,
-  type LeafElement,
-} from '@/core/scene';
+import { measureText, rustMirror, circleRadius, type LeafElement } from '@/core/scene';
+import { arcPath, linePath, linePoints, arrowPoints } from '../../../lib/rustHit';
 import { rustPolygonPoints } from '../../../lib/rustAppearance';
 import type { HandleBox } from '../../../lib/rustCanvasLayout';
 import type { Box } from '../../../lib/rustGeometry';
 
-function arcPath(el: LeafElement) {
-  const r = Math.max(GRID, el.radius ?? (el.w || 2 * GRID) / 2);
-  const inner = Math.min(r, Math.max(0, el.innerRadius ?? 0));
-  const a = ((el.rotate ?? 0) * Math.PI) / 180;
-  const degrees = (((el.angle ?? 90) % 360) + 360) % 360 || 360;
-  const b = a + (degrees * Math.PI) / 180;
-  const point = (radius: number, t: number) =>
-    [r + radius * Math.cos(t), r + radius * Math.sin(t)].join(' ');
-  const segment = (radius: number, reverse: boolean) => {
-    const cmd = 'A' + radius + ' ' + radius + ' 0 0 ' + (reverse ? 0 : 1) + ' ';
-    return cmd + point(radius, (a + b) / 2) + cmd + point(radius, reverse ? a : b);
-  };
-  let d = 'M' + point(r, a) + segment(r, false);
-  if (inner) d += 'L' + point(inner, b) + segment(inner, true) + 'Z';
-  else if (el.arcClosed && degrees !== 360) d += 'L' + r + ' ' + r + 'Z';
-  return d;
-}
-
-function arrow(el: LeafElement, p: number[], reverse = false) {
-  const end = reverse ? 0 : p.length - 2;
-  const before = reverse ? 2 : p.length - 4;
-  const angle = (Math.atan2(p[end + 1] - p[before + 1], p[end] - p[before]) * 180) / Math.PI;
-  const length = Math.max(8, (el.strokeWidth || 2) * 2.5),
-    half = Math.max(7, (el.strokeWidth || 2) * 2.2) / 2;
-  return (
-    <path
-      vectorEffect="non-scaling-stroke"
-      transform={`translate(${p[end]} ${p[end + 1]}) rotate(${angle})`}
-      d={`M0 0L${-length} ${half}V${-half}Z`}
-    />
-  );
-}
 function outline(el: LeafElement) {
   const vectorEffect = 'non-scaling-stroke';
   const w = el.w || 80,
     h = el.h || 40;
-  if (el.type === 'text' && el.text) {
+  if (el.type === 'text') {
     const size = measureText(el);
     return <rect vectorEffect={vectorEffect} width={size.w} height={size.h} />;
   }
@@ -70,26 +30,16 @@ function outline(el: LeafElement) {
       />
     );
   if (el.type === 'line' || el.type === 'curve') {
-    const p =
-      el.type === 'curve'
-        ? parseCurvePoints(el.points)
-        : [
-            (el.x1 ?? el.x) - el.x,
-            (el.y1 ?? el.y) - el.y,
-            (el.x2 ?? el.x + 80) - el.x,
-            (el.y2 ?? el.y) - el.y,
-          ];
+    const p = linePoints(el);
     return (
       <>
-        <path
-          fill="none"
-          vectorEffect={vectorEffect}
-          d={
-            'M' + p.slice(0, 2).join(' ') + (el.type === 'curve' ? 'C' : 'L') + p.slice(2).join(' ')
-          }
-        />
-        {el.arrowStart && arrow(el, p, true)}
-        {el.arrowEnd && arrow(el, p)}
+        <path fill="none" vectorEffect={vectorEffect} d={linePath(el, p)} />
+        {el.arrowStart && (
+          <polygon vectorEffect={vectorEffect} points={arrowPoints(el, p, true).join(' ')} />
+        )}
+        {el.arrowEnd && (
+          <polygon vectorEffect={vectorEffect} points={arrowPoints(el, p).join(' ')} />
+        )}
       </>
     );
   }
@@ -109,26 +59,23 @@ function outline(el: LeafElement) {
 // Единый силуэт для всех видимых частей. Маска убирает линии внутри
 // пересекающихся фигур, два штриха дают контраст на светлом и тёмном фоне.
 export function RustContour({
-  elements,
+  hover = false,
   item,
   box,
   zoom,
 }: {
-  elements: DiagramElement[];
+  hover?: boolean;
   item: HandleBox;
   box: Box;
   zoom: number;
 }) {
   const id = useId();
-  const { byKey } = getElementIndex(elements);
-  const root = byKey[item.key];
-  function draw(el: DiagramElement, top = false): React.ReactNode {
-    if (!el || el.visible === false) return null;
+  const root = item.view;
+  function draw(part: HandleBox, top = false): React.ReactNode {
+    const el = part.view;
+    if (el.type === 'text' && !item.textOnly) return null;
     const group = el.type === 'group' && 'groupTransform' in el ? el.groupTransform : undefined;
-    const children =
-      el.type === 'group'
-        ? [...el.composition, ...el.children].filter((k) => byKey[k]?.visible !== false)
-        : [];
+    const children = part.parts ?? [];
     const mirror = rustMirror(el);
     const transform = top
       ? ''
@@ -144,7 +91,7 @@ export function RustContour({
       >
         {children.length ? (
           <g transform={`scale(${group?.scaleX ?? 1} ${group?.scaleY ?? 1})`}>
-            {children.map((k) => draw(byKey[k]))}
+            {children.map((k) => draw(k))}
           </g>
         ) : (
           outline(el as LeafElement)
@@ -155,13 +102,19 @@ export function RustContour({
   const sx = !item.w || (item.node && !root.rustInstance) ? 1 : box.w / item.w;
   const sy = !item.h || (item.node && !root.rustInstance) ? 1 : box.h / item.h;
   return (
-    <g data-rust-contour={root.type} strokeLinejoin="round" strokeLinecap="round">
+    <g
+      data-rust-contour={root.type}
+      data-highlight={hover ? 'hover' : 'selected'}
+      opacity={hover ? 0.48 : 1}
+      strokeLinejoin="round"
+      strokeLinecap="round"
+    >
       <defs>
         <g
           id={id}
           transform={`scale(${zoom * sx} ${zoom * sy}) translate(${item.offset?.x ?? 0} ${item.offset?.y ?? 0})`}
         >
-          {draw(root, true)}
+          {draw(item, true)}
         </g>
         <mask
           id={id + '-edge'}
@@ -176,8 +129,8 @@ export function RustContour({
         </mask>
       </defs>
       <g mask={'url(#' + id + '-edge)'}>
-        <use href={'#' + id} strokeWidth={7} className="stroke-background" />
-        <use href={'#' + id} strokeWidth={4} />
+        <use href={'#' + id} strokeWidth={hover ? 3 : 7} className="stroke-background" />
+        <use href={'#' + id} strokeWidth={hover ? 1.6 : 4} />
       </g>
     </g>
   );

@@ -86,7 +86,14 @@ async function verifyNavigation(page, stage, panel) {
   const enter = button('Войти в компонент');
   const exit = button('Выйти из компонента · Esc');
   await stage.click(outside);
+  const hover = page.locator('[data-highlight="hover"][data-rust-contour="group"]');
+  await stage.hover(point);
+  await hover.waitFor({ state: 'attached' });
+  assert.equal(await hover.locator('polygon').getAttribute('vector-effect'), 'non-scaling-stroke');
+  await stage.hover({ position: { x: 703, y: 304 } });
+  await hover.waitFor({ state: 'detached' });
   await stage.click(point);
+  await hover.waitFor({ state: 'detached' });
   await enter.waitFor();
   const x = async () => Number(await panel.getByLabel('X', { exact: true }).inputValue());
   const before = await x();
@@ -106,8 +113,8 @@ async function verifyNavigation(page, stage, panel) {
   await exit.waitFor();
   await stage.click(point);
   await page.locator('[data-rust-contour="polygon"]').waitFor({ state: 'attached' });
-  if (process.env.SCADA_NAV_SCREENSHOT)
-    await page.screenshot({ path: process.env.SCADA_NAV_SCREENSHOT, animations: 'disabled' });
+  if (process.env.SCADA_CONTOUR_SCREENSHOT)
+    await page.screenshot({ path: process.env.SCADA_CONTOUR_SCREENSHOT, animations: 'disabled' });
   await button('Создать компонент').click();
   await enter.waitFor();
   await stage.dblclick(point);
