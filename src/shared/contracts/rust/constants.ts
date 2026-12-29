@@ -1,4 +1,4 @@
-// Контракт SCADA v1.18.0. Сгенерировано: cargo xtask gen-contracts. Не править руками.
+// Контракт SCADA v1.34.0. Сгенерировано: cargo xtask gen-contracts. Не править руками.
 
 /** Строк на странице журнала действий, если limit не задан. */
 export const ACTION_LOG_PAGE_DEFAULT = 100;
@@ -222,14 +222,32 @@ export const EDITOR_PROJECT_SETTINGS = "/api/v1/editor/projects/{projectId}/sett
 /** Документ SceneDocument: GET — VersionContent, PUT — SaveRequest со слиянием, DELETE ?basedOnVersion — 204; история — пути DOC_*. */
 export const EDITOR_SCENE = "/api/v1/editor/scenes/{sceneId}";
 
-/** GET: библиотека шаблонов, ответ ComponentTemplateList. POST, право на библиотеку: тело TemplateDocument, ответ 201 с SaveResponse. */
+/** GET: библиотека шаблонов, ответ ComponentTemplateList. POST, право на библиотеку: query CreateTemplateQuery, тело TemplateDocument, ответ 201 с SaveResponse. */
 export const EDITOR_TEMPLATES = "/api/v1/editor/templates";
+
+/** POST, право на библиотеку: перенос шаблонов в группу, тело MoveTemplates, ответ 204. */
+export const EDITOR_TEMPLATES_GROUP = "/api/v1/editor/templates/group";
 
 /** Документ TemplateDocument: GET, PUT без слияния, DELETE ?basedOnVersion (есть экземпляры — 409); история — пути DOC_*. */
 export const EDITOR_TEMPLATE = "/api/v1/editor/templates/{templateId}";
 
 /** POST, edit в проекте: тело UpgradeRequest, ответ UpgradeReport. */
 export const EDITOR_TEMPLATE_UPGRADE = "/api/v1/editor/projects/{projectId}/templates/{templateId}/upgrade";
+
+/** POST, edit в проекте: тело InternalTagCheck, ответ InternalTagCheckResult. */
+export const EDITOR_INTERNAL_TAG_CHECK = "/api/v1/editor/projects/{projectId}/internal-tags/check";
+
+/** PUT, edit в проекте: настройки рабочего места (закреплённые схемы) целиком, тело и ответ ProjectImage. */
+export const EDITOR_PROJECT_IMAGE = "/api/v1/editor/projects/{projectId}/image";
+
+/** Наибольший размер image проекта: байт JSON без пробелов. */
+export const PROJECT_IMAGE_MAX_BYTES = 16384;
+
+/** Наибольшая длина группы шаблонов в символах. */
+export const TEMPLATE_GROUP_MAX_CHARS = 100;
+
+/** Наибольшее число шаблонов в запросе переноса в группу. */
+export const MOVE_TEMPLATES_MAX = 1000;
 
 /** Наибольшее число сцен в запросе перевода экземпляров. */
 export const UPGRADE_SCENES_MAX = 1000;
@@ -305,6 +323,12 @@ export const CLICK_TIMEOUT_MS = 1000;
 
 /** Наибольшее число пунктов showMenu. */
 export const MENU_ITEMS_MAX = 32;
+
+/** Наибольшее число строк списка сбоев скриптов. */
+export const SCRIPT_FAILURES_MAX = 200;
+
+/** Наибольшая длина текста сбоя скрипта в символах. */
+export const SCRIPT_FAILURE_MESSAGE_MAX_CHARS = 500;
 
 /** Наибольшее число префиксов пути у топика экземпляра runtime. */
 export const PATH_PREFIXES_MAX = 256;
@@ -392,6 +416,18 @@ export const WS_CLOSE_GOING_AWAY = 1001;
 
 /** Код закрытия WebSocket: нарушено правило подключения. */
 export const WS_CLOSE_POLICY = 1008;
+
+/** Путь WebSocket уведомлений редактора; билет — в query. */
+export const EDITOR_WS = "/ws/editor";
+
+/** Наибольшее число документов в кадре watch. */
+export const WATCH_DOCUMENTS_MAX = 16;
+
+/** Наибольшее число соединений /ws/editor одного пользователя. */
+export const CONNECTIONS_PER_USER_MAX = 20;
+
+/** Наибольший размер кадра клиента /ws/editor в байтах. */
+export const EDITOR_CLIENT_FRAME_MAX_BYTES = 4096;
 
 /** Наибольшее число путей в writes реакции и triggers биндинга. */
 export const SCOPE_LIST_MAX = 64;
