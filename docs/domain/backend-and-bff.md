@@ -10,15 +10,31 @@
 
 ## Контракты Rust-бэкенда
 
-Типы, константы и объявления API скриптов версии `1.31.0` находятся в `src/shared/contracts/rust/`.
-Источник — [папка `ts/` в коммите `a08b6ed0`](https://github.com/Bidway/scada-backend-rust/tree/a08b6ed0a54e9a11416052a3c6d8b07ac9dcda6c/crates/contracts/ts).
+Типы, константы и объявления API скриптов версии `1.34.0` находятся в `src/shared/contracts/rust/`.
+Источник — [папка `ts/` в коммите `75b7aa69`](https://github.com/Bidway/scada-backend-rust/tree/75b7aa697c735d218661f9ecafd5a202a4a916d5/crates/contracts/ts).
 При обновлении замените папку целиком и сверьтесь с [журналом изменений контрактов](https://github.com/Bidway/scada-backend-rust/tree/main/crates/contracts/docs).
 Файлы генерируются на стороне бэкенда и копируются без форматирования.
 
+Изменения после 1.31.0, которые требуют отдельного подключения в интерфейсе:
+
+- [1.32.0, настройки рабочего места](https://github.com/Bidway/scada-backend-rust/blob/75b7aa697c735d218661f9ecafd5a202a4a916d5/crates/contracts/docs/contract-6-editor.md).
+  Список проектов возвращает `Project.image` (пустой объект до первой записи). Сейчас `toEditorProject` это поле отбрасывает.
+  Для закреплённых схем нужно сохранить объект при нормализации и при записи переносить незнакомые поля.
+  `PUT /api/v1/editor/projects/{projectId}/image` требует права редактирования и заменяет весь объект
+  для всех пользователей проекта. Лимит — 16 384 байта JSON без пробелов. Версий, слияния и уведомлений нет.
+- [1.33.0, сбои скриптов](https://github.com/Bidway/scada-backend-rust/blob/75b7aa697c735d218661f9ecafd5a202a4a916d5/crates/contracts/docs/contract-7-monitor.md).
+  `GET /api/v1/runtime/projects/{projectId}/script-failures` возвращает `ScriptFailureList` с числом повторов
+  и временем первого и последнего сбоя. Доступ получают редакторы проекта и администраторы.
+  Ответ 404 означает, что проект не в эксплуатации. Пустой список означает отсутствие зарегистрированных сбоев.
+- [1.34.0, журнал администратора](https://github.com/Bidway/scada-backend-rust/blob/75b7aa697c735d218661f9ecafd5a202a4a916d5/crates/contracts/docs/contract-7-monitor.md).
+  `GET /api/v1/runtime/actions` принимает `CommonActionLogQuery` с необязательным фильтром `projectId`.
+  В общем журнале у каждой записи есть `projectId`. В прежнем журнале проекта поле может отсутствовать.
+  При ответе 404 или 409 от журнала проекта администратор может запросить общий журнал с фильтром по проекту.
+
 Контракты 1.29–1.31 добавляют уведомления редактора по `/ws/editor`, группы шаблонов и
 необязательную область `canvas.monitorView` для схемы и её экземпляров в выпуске.
-Форматы описаны в [модели](https://github.com/Bidway/scada-backend-rust/blob/a08b6ed0a54e9a11416052a3c6d8b07ac9dcda6c/crates/contracts/docs/contract-2-model.md)
-и [API редактора](https://github.com/Bidway/scada-backend-rust/blob/a08b6ed0a54e9a11416052a3c6d8b07ac9dcda6c/crates/contracts/docs/contract-6-editor.md).
+Форматы описаны в [модели](https://github.com/Bidway/scada-backend-rust/blob/75b7aa697c735d218661f9ecafd5a202a4a916d5/crates/contracts/docs/contract-2-model.md)
+и [API редактора](https://github.com/Bidway/scada-backend-rust/blob/75b7aa697c735d218661f9ecafd5a202a4a916d5/crates/contracts/docs/contract-6-editor.md).
 Обновление сгенерированных типов само по себе не включает эти возможности в интерфейсе.
 
 Для создания и сохранения схемы и ручного сохранения настроек показываем все поля ответа `400 validation_failed`. В ответе `200` поле `warnings` относится к принятой версии сцены. Новый ответ заменяет список целиком. В настройках проекта доступно только ручное сохранение. Адрес внутреннего тега без устройства включает префикс проекта. Монитор использует адреса выпуска, скрипты сохраняют обращение `project.X`.

@@ -1,4 +1,4 @@
-// Контракт SCADA v1.31.0. Сгенерировано: cargo xtask gen-contracts. Не править руками.
+// Контракт SCADA v1.34.0. Сгенерировано: cargo xtask gen-contracts. Не править руками.
 
 /** Строк на странице журнала действий, если limit не задан. */
 export const ACTION_LOG_PAGE_DEFAULT = 100;
@@ -237,6 +237,12 @@ export const EDITOR_TEMPLATE_UPGRADE = "/api/v1/editor/projects/{projectId}/temp
 /** POST, edit в проекте: тело InternalTagCheck, ответ InternalTagCheckResult. */
 export const EDITOR_INTERNAL_TAG_CHECK = "/api/v1/editor/projects/{projectId}/internal-tags/check";
 
+/** PUT, edit в проекте: настройки рабочего места (закреплённые схемы) целиком, тело и ответ ProjectImage. */
+export const EDITOR_PROJECT_IMAGE = "/api/v1/editor/projects/{projectId}/image";
+
+/** Наибольший размер image проекта: байт JSON без пробелов. */
+export const PROJECT_IMAGE_MAX_BYTES = 16384;
+
 /** Наибольшая длина группы шаблонов в символах. */
 export const TEMPLATE_GROUP_MAX_CHARS = 100;
 
@@ -317,6 +323,12 @@ export const CLICK_TIMEOUT_MS = 1000;
 
 /** Наибольшее число пунктов showMenu. */
 export const MENU_ITEMS_MAX = 32;
+
+/** Наибольшее число строк списка сбоев скриптов. */
+export const SCRIPT_FAILURES_MAX = 200;
+
+/** Наибольшая длина текста сбоя скрипта в символах. */
+export const SCRIPT_FAILURE_MESSAGE_MAX_CHARS = 500;
 
 /** Наибольшее число префиксов пути у топика экземпляра runtime. */
 export const PATH_PREFIXES_MAX = 256;
