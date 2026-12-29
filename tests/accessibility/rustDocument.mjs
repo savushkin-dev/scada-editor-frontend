@@ -108,6 +108,10 @@ export async function verifyRustDocument(browser, freePort, waitForServer) {
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
+      page.on('console', (message) => {
+        if (message.text().includes('Encountered two children with the same key'))
+          errors.push(message.text());
+      });
 
       await context.addInitScript(() => localStorage.setItem('scada.lastProjectId', '27'));
       const project = {
@@ -368,6 +372,10 @@ async function verifyEditorLayout(page) {
   await modal.getByRole('textbox').fill('Линия розлива');
   await modal.getByRole('button', { name: 'Создать' }).click();
   await page.getByRole('tab', { name: 'Палитра' }).click();
+  await button('Документ схемы').click();
+  const documentDialog = page.getByRole('dialog', { name: 'Документ схемы' });
+  await documentDialog.getByRole('button', { name: 'Отмена', exact: true }).click();
+  await documentDialog.waitFor({ state: 'hidden' });
   await verifyComponentTags(page);
   await verifyComponentScripts(page);
   await verifyMonitorMenu(page);

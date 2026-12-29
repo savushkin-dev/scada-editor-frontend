@@ -48,9 +48,9 @@ export function RustDocumentActions() {
   }
   return (
     <>
-      {project && canEdit && <RustFailures key={project.id} projectId={project.id} />}
+      {project && canEdit && <RustFailures key={`failures:${project.id}`} projectId={project.id} />}
       {project && canEdit && draft && (
-        <RustSettingsButton key={project.id} id={project.id} currentOnly />
+        <RustSettingsButton key={`settings:${project.id}`} id={project.id} currentOnly />
       )}
       {scene?.rustDocument && canEdit && draft && (
         <Button
@@ -64,7 +64,11 @@ export function RustDocumentActions() {
         </Button>
       )}
       {editor && (
-        <DocumentDialog key={editor.version} editor={editor} close={() => setEditor(null)} />
+        <DocumentDialog
+          key={`scene:${editor.sceneId}:${editor.version}`}
+          editor={editor}
+          close={() => setEditor(null)}
+        />
       )}
     </>
   );
