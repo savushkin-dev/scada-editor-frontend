@@ -54,6 +54,24 @@ const doc: SceneDocument = {
     ],
   },
 };
+it('не переносит в новый компонент отличия соседних фигур и посторонние кадры', () => {
+  const root = structuredClone(doc.root);
+  root.frames.push({
+    key: 'other',
+    name: 'Другая фигура',
+    overrides: [{ shape: 'poly', props: { x: 350 } }],
+  });
+  const child = extractComponent(root, ['group']);
+  expect(child.frames.map((f) => f.name)).toEqual(['Пуск']);
+  expect(child.frames[0].overrides.map((o) => o.shape)).toEqual(['line']);
+  expect(root.frames[1].overrides[0].props.x).toBe(350);
+  unpackComponent(root, child.key);
+  expect(root.frames[1]).toMatchObject({
+    key: 'other',
+    overrides: [{ shape: 'poly', props: { x: 350 } }],
+  });
+});
+
 it('пересчитывает координаты группы и концов линии от компонента, переносит отличия кадров и свойства', () => {
   const root = structuredClone(doc.root);
   const c = extractComponent(root, ['group', 'label']);

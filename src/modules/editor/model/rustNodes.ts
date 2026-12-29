@@ -174,7 +174,11 @@ export function convertRustSelection(operation: 'extract' | 'unpack') {
     const owner = elements.find((e) => e.rustDrawing?.key === key);
     const preview =
       owner && child.frames.length ? editorStore().getState().rustFrames.get(owner.key) : undefined;
-    return commit(child.key, undefined, preview);
+    return commit(
+      child.key,
+      undefined,
+      preview && !child.frames.some((f) => f.key === preview) ? null : preview,
+    );
   } catch (error) {
     toast.error(error instanceof Error ? error.message : 'Не удалось преобразовать выделение.');
     return false;

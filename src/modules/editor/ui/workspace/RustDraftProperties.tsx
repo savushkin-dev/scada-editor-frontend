@@ -1,5 +1,6 @@
 'use client';
 
+import { EditAllStatesToggle } from '../properties-panel/EditAllStatesToggle';
 import { useDocumentNotice } from '@/shared/ui/DocumentNotice';
 import { Tabs, tabPanelProps } from '@/shared/ui/Tabs';
 import { RustComponentActions, RustGroupControls } from './RustComponentActions';
@@ -123,6 +124,12 @@ export function RustDraftProperties() {
   const owner = shape
     ? elements.find((e) => e.rustDrawing?.key === shape.rustShape?.component)
     : node;
+  const active = useEditorStore((s) => s.activeGroupKey);
+  const scope = elements.find((e) => e.key === active);
+  const context = scope?.rustShape
+    ? elements.find((e) => e.rustDrawing?.key === scope.rustShape?.component)
+    : scope;
+  const tools = owner ?? context;
   const component = owner?.rustDrawing;
   const visual =
     preview === elements ? component : preview.find((e) => e.key === owner?.key)?.rustDrawing;
@@ -138,6 +145,11 @@ export function RustDraftProperties() {
       <MergeSummary />
       {canEdit && (
         <>
+          {draft && (
+            <fieldset disabled={isSaving || gone} className="min-w-0">
+              <EditAllStatesToggle withHint={false} />
+            </fieldset>
+          )}
           {draft && <RustGroupControls disabled={isSaving || gone} />}
           {draft && count > 0 && <RustComponentActions disabled={isSaving || gone} />}
           <PickerSelect
@@ -149,12 +161,12 @@ export function RustDraftProperties() {
             items={items}
             onValueChange={(key) => selectMultiple([key])}
           />
-          {shape && owner && owner !== root && component && (
+          {!node && tools && tools !== root && tools.rustDrawing && (
             <ComponentTools
-              key={'tools:' + owner.key}
-              id={owner.key}
+              key={'tools:' + tools.key}
+              id={tools.key}
               root={false}
-              component={component}
+              component={tools.rustDrawing}
               disabled={gone || isSaving || !draft}
             />
           )}
@@ -175,10 +187,10 @@ export function RustDraftProperties() {
           )}
           {root?.rustDrawing && (
             <ComponentTools
-              key={root.key}
+              key={tools && tools !== root ? tools.key : root.key}
               id={root.key}
               root
-              collapsed={!!node?.rustDrawing}
+              collapsed={!!tools && tools !== root}
               component={root.rustDrawing}
               disabled={gone || isSaving || !draft}
             />

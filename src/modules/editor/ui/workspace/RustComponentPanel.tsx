@@ -46,7 +46,7 @@ function DrawingFields({ component, id }: { component: Component; id: string }) 
         />
       </Field>
       <p className="text-xs text-muted-foreground">
-        {frame ? 'Кадр «' + frame.name + '»' : 'Базовый рисунок'}
+        {frame ? 'Просмотр кадра «' + frame.name + '»' : 'Базовый рисунок'}
       </p>
       <RustAppearance
         key={element.key}

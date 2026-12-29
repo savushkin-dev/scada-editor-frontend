@@ -33,7 +33,22 @@ export async function verifyFrames(page) {
     page.getByRole('dialog').getByRole('button', { name: 'Закрыть', exact: true }).last().click();
   await close();
   const caption = page.getByRole('textbox', { name: 'Надпись', exact: true });
-  const base = await caption.inputValue();
+  const toggle = page.getByRole('switch', { name: 'Править все состояния', exact: true });
+  assert.equal(await toggle.getAttribute('aria-checked'), 'false');
+  await toggle.click();
+  const base = 'Насос';
+  await caption.fill(base);
+  await caption.press('Tab');
+  await chooseFrame(page, 'Кадр корня', 'Базовый рисунок');
+  assert.equal(await caption.inputValue(), base);
+  await chooseFrame(page, 'Кадр корня', 'Авария');
+  assert.equal(await caption.inputValue(), base);
+  if (process.env.SCADA_ALL_STATES_SCREENSHOT)
+    await page.screenshot({
+      path: process.env.SCADA_ALL_STATES_SCREENSHOT,
+      animations: 'disabled',
+    });
+  await toggle.click();
   await caption.fill('Авария');
   await caption.press('Tab');
   await chooseFrame(page, 'Кадр корня', 'Базовый рисунок');

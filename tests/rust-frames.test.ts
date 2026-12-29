@@ -32,9 +32,9 @@ const doc: SceneDocument = {
     ],
   },
 };
-async function load() {
+async function load(document = doc) {
   const entry = await readRustScene(
-    { document: doc, version: { versionNo: 7, kind: 'manual', createdAt: '2026-12-08T10:00:00Z' } },
+    { document, version: { versionNo: 7, kind: 'manual', createdAt: '2026-12-08T10:00:00Z' } },
     7,
     70,
   );
@@ -54,9 +54,71 @@ async function load() {
   return {
     id,
     shape,
-    changes: () => collectRustPositionEdits(doc, entry.elements, store.getState().elements),
+    changes: () => collectRustPositionEdits(document, entry.elements, store.getState().elements),
   };
 }
+it('разделяет состояния двух компонентов с одинаковыми локальными ключами кадров и фигур', async () => {
+  const document = structuredClone(doc);
+  const a = { ...structuredClone(doc.root), key: 'c1', name: 'Клапан' };
+  const b = { ...structuredClone(doc.root), key: 'c2', name: 'Насос' };
+  b.frames[0].name = 'Пауза';
+  document.root.children = [{ component: a }, { component: b }];
+  const { changes } = await load(document);
+  const { elements } = store.getState();
+  const owner = elements.find((e) => e.rustDrawing?.key === 'c1')!;
+  const shape = elements.find((e) => e.rustShape?.component === 'c1')!;
+  store.setState({
+    selectedIds: [shape.key],
+    editAllStates: true,
+    rustFrames: new Map([[owner.key, 'stop']]),
+  });
+  expect(editRustProperty(shape.key, { style: { text: 'Привод' } })).toBe(true);
+  const saved = applyRustPositionEdits(document, changes());
+  expect(saved.root.children[0]).toMatchObject({
+    component: { drawing: [{ props: { text: 'Привод' } }], frames: [{ name: 'Стоп' }] },
+  });
+  expect(saved.root.children[1]).toEqual({ component: b });
+  expect(saved.root.frames).toEqual(doc.root.frames);
+  expect(saved.root.drawing).toEqual(doc.root.drawing);
+  await load();
+  expect(store.getState().editAllStates).toBe(false);
+});
+
+it('применяет оформление и геометрию ко всем кадрам одной командой, сохраняет остальные отличия', async () => {
+  const { id, shape, changes } = await load();
+  editComponent(id, doc.root, (c) => ({
+    ...c,
+    frames: [
+      ...c.frames,
+      {
+        key: 'on',
+        name: 'Пуск',
+        overrides: [{ shape: 'rect', props: { color: '#cccccc', x: 20, y: 90 } }],
+      },
+    ],
+  }));
+  store.setState({ rustFrames: new Map([[id, 'stop']]) });
+  store.getState().setEditAllStates(true);
+  const saved = () => applyRustPositionEdits(doc, changes()).root;
+  expect(editRustProperty(shape, { style: { color: '#ff0000' } })).toBe(true);
+  expect(saved().drawing[0].props.color).toBe('#ff0000');
+  expect(saved().frames[1].overrides[0].props).toEqual({ x: 20, y: 90 });
+  expect(runRustAction({ x: 85 })).toBe(true);
+  expect(saved().drawing[0].props.x).toBe(85);
+  expect(saved().frames.map((f) => f.overrides)).toEqual([
+    [],
+    [{ shape: 'rect', props: { y: 90 } }],
+  ]);
+  expect(runRustAction('undo')).toBe(true);
+  expect(saved().frames[0].overrides[0].props.x).toBe(40);
+  expect(saved().frames[1].overrides[0].props.x).toBe(20);
+  expect(runRustAction('redo')).toBe(true);
+  store.getState().setEditAllStates(false);
+  expect(editRustProperty(shape, { style: { color: '#abcdef' } })).toBe(true);
+  expect(saved().frames[0].overrides[0].props.color).toBe('#abcdef');
+  expect(saved().drawing[0].props.color).toBe('#ff0000');
+});
+
 it('переключает кадр без записи в документ и историю, сохраняет только отличия', async () => {
   const { id, shape, changes } = await load();
   const history = store.temporal.getState().pastStates.length;

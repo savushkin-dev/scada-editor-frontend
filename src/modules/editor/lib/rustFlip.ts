@@ -1,7 +1,7 @@
 import type { Component } from '@/shared/contracts/rust/Component';
 import { RUST_MAX_COORDINATE } from '@/core/scene';
 import { bounds, drawingGeometry, turn } from './rustGeometry';
-import { editFrameDrawing } from './rustFrames';
+import { editFrameDrawing, type FrameTarget } from './rustFrames';
 
 export type FlipAxis = 'flipX' | 'flipY';
 
@@ -11,12 +11,7 @@ function coordinate(value: number) {
   return Math.round(value * 1e9) / 1e9;
 }
 
-export function flipDrawing(
-  source: Component,
-  frame: string | undefined,
-  keys: string[],
-  axis: FlipAxis,
-) {
+export function flipDrawing(source: Component, frame: FrameTarget, keys: string[], axis: FlipAxis) {
   const horizontal = axis === 'flipX';
   const selected = new Set(keys);
   const roots = source.drawing.filter((s) => selected.has(s.key));

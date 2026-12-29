@@ -21,6 +21,7 @@ export function RustFrames({
   id: string;
   disabled: boolean;
 }) {
+  const all = useEditorStore((s) => s.editAllStates);
   const selection = useEditorStore((s) => s.rustFrames);
   const ref = useEditorStore((s) =>
     s.selectedIds.length === 1
@@ -83,10 +84,16 @@ export function RustFrames({
             options={options}
             onValueChange={select}
           />
-          {current && (
-            <p className="text-xs text-muted-foreground">
-              В кадре сохраняются только отличия вида и положения фигур.
+          {all ? (
+            <p className="text-xs text-warning">
+              Вид и положение фигур меняются в базовом рисунке и во всех кадрах этого компонента.
             </p>
+          ) : (
+            current && (
+              <p className="text-xs text-muted-foreground">
+                В кадре сохраняются только отличия вида и положения фигур.
+              </p>
+            )
           )}
           {current &&
             ref?.component === component.key &&

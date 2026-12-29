@@ -1,6 +1,5 @@
 import { flipDrawing, type FlipAxis } from '../lib/rustFlip';
-import { activeFrame, editFrameDrawing } from '../lib/rustFrames';
-import { previewElements } from './rustFramePreview';
+import { ALL_FRAMES, activeFrame, editFrameDrawing } from '../lib/rustFrames';
 import { toast } from 'sonner';
 import { replaceRustDrawing } from '@/core/scene';
 import {
@@ -108,21 +107,21 @@ export function runRustAction(action: RustAction, ids?: string[]) {
             drawing: structuredClone(source.drawing),
             frames: structuredClone(source.frames),
           };
-    const frame = activeFrame(source, parent.key, store.getState().rustFrames);
+    const { editAllStates, rustFrames } = store.getState();
+    const frame = editAllStates ? ALL_FRAMES : activeFrame(source, parent.key, rustFrames)?.key;
     let updated = component;
     let selection = keys;
-    if (flip) updated = flipDrawing(source, frame?.key, keys, action);
+    if (flip) updated = flipDrawing(source, frame, keys, action);
     else if (typeof action === 'object') {
-      const patch = { ...action };
-      const visible = previewElements(store.getState());
-      updated = editFrameDrawing(source, frame?.key, (visual) => {
+      updated = editFrameDrawing(source, frame, (visual) => {
+        const patch = { ...action };
         // Все участники выделения имеют одного родителя. Рамка выделения
         // локальна для группы, а transformDrawing работает от начала компонента.
-        if (keys.length) {
-          const el = visible.find((e) => wanted.has(e.key))!;
-          const item = visual.drawing.find((s) => s.key === el.rustShape!.shape)!;
-          if (patch.x !== undefined) patch.x += (item.props.x ?? 0) - el.x;
-          if (patch.y !== undefined) patch.y += (item.props.y ?? 0) - el.y;
+        const groupKey = visual.drawing.find((s) => s.key === keys[0])?.parent;
+        if (groupKey) {
+          const origin = visual.drawing.find((s) => s.key === groupKey)?.props;
+          if (patch.x !== undefined) patch.x += origin?.x ?? 0;
+          if (patch.y !== undefined) patch.y += origin?.y ?? 0;
         }
         changeDrawing(visual, keys, patch);
         return visual;

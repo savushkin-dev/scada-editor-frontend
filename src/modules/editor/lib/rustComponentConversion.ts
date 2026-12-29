@@ -87,7 +87,9 @@ export function extractComponent(parent: Component, keys: string[]) {
   if (frames.some((f) => f.overrides.length)) {
     if (parent.bindings.some((b) => /\bsetState\s*\(/.test(b.code)))
       throw Error('Кадрами выбранных фигур управляет скрипт родителя. Проверьте вызовы setState.');
-    child.frames = frames;
+    // Оставляем стартовый кадр для обратного разбора и кадры с отличиями
+    // выбранных фигур. Остальные имена принадлежат родителю.
+    child.frames = frames.filter((f) => f.key === parent.initialFrame || f.overrides.length);
     if (parent.initialFrame) child.initialFrame = parent.initialFrame;
   }
   child.properties = referencedProperties(parent, child);

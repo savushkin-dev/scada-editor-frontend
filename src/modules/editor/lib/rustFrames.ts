@@ -5,6 +5,9 @@ import { FRAMES_MAX } from '@/shared/contracts/rust/constants';
 import { validName } from './rustTagFields';
 import { createUuid } from '@/shared/lib/createUuid';
 
+export const ALL_FRAMES = Symbol('allFrames');
+export type FrameTarget = string | undefined | typeof ALL_FRAMES;
+
 export type FrameSelection = ReadonlyMap<string, string | null>;
 export function activeFrame(c: Component, id: string, selection: FrameSelection) {
   const key = selection.get(id);
@@ -86,9 +89,18 @@ export function transformLayouts(c: Component, change: (layout: Component) => vo
 // Редактируем видимые значения. Структура рисунка и источники остаются общими для всех кадров.
 export function editFrameDrawing(
   c: Component,
-  frameKey: string | undefined,
+  frameKey: FrameTarget,
   edit: (visual: Component) => Component,
 ): Component {
+  if (frameKey === ALL_FRAMES) {
+    // Одна операция истории. У каждого кадра своя геометрия, поэтому применяем
+    // правку к его рисунку и сохраняем отличия от уже изменённой базы.
+    const next = { ...c, frames: c.frames.map((frame) => ({ ...frame })) };
+    transformLayouts(next, (layout) => {
+      layout.drawing = edit(layout).drawing;
+    });
+    return next;
+  }
   const frame = c.frames.find((f) => f.key === frameKey);
   const byShape = new Map(frame?.overrides.map((o) => [o.shape, o.props]));
   const visual = materialize(c, byShape);
