@@ -1,3 +1,4 @@
+import { verifyActions, actionResponse } from './rustActions.mjs';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
@@ -49,6 +50,7 @@ export async function verifyRustEditor(browser, startServer, inspect) {
   const gateway = createServer((req, res) => {
     const path = req.url.split('?')[0];
     gatewayCalls.add(req.method + ' ' + path);
+    if (path.endsWith('/actions')) return actionResponse(req, res);
     const body = fixtures.get(path);
     res.writeHead(body ? 200 : 404, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(body ?? {}));
@@ -112,6 +114,7 @@ export async function verifyRustEditor(browser, startServer, inspect) {
     await page.getByRole('button', { name: /Действия проекта/ }).click();
     await page.getByRole('button', { name: 'Переименовать проект' }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Уровни процедур' }).count(), 0);
+    await verifyActions(context, origin, fixtures);
     for (const [, , target, response] of sections) fixtures.set(target, response);
     await verifySections(page, origin, gatewayCalls);
     assert.deepEqual(unexpected, []);
