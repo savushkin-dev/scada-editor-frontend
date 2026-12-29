@@ -22,16 +22,20 @@ export default function RustScriptDialog({
   disabled,
   title,
   scope,
+  initial,
   close,
 }: {
   component: Component;
   id: string;
   disabled: boolean;
   title: string;
+  initial?: ScriptFields;
   scope?: 'scripts' | 'bindings';
   close: () => void;
 }) {
-  const [form, setForm] = useState<{ original: Component; data: ScriptFields; dirty: boolean }>();
+  const [form, setForm] = useState<
+    { original: Component; data: ScriptFields; dirty: boolean } | undefined
+  >(initial ? { original: component, data: initial, dirty: false } : undefined);
   const [error, setError] = useState('');
   function start(data: ScriptFields) {
     setError('');
@@ -51,7 +55,7 @@ export default function RustScriptDialog({
       }))
     )
       return;
-    if (form) setForm(undefined);
+    if (form && !initial) setForm(undefined);
     else close();
     setError('');
   }
@@ -67,7 +71,8 @@ export default function RustScriptDialog({
       return;
     try {
       editComponent(id, form?.original ?? component, (c) => changeScript(c, data, remove));
-      setForm(undefined);
+      if (initial) close();
+      else setForm(undefined);
       setError('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Не удалось изменить скрипт.');

@@ -15,7 +15,7 @@
 При обновлении замените папку целиком и сверьтесь с [журналом изменений контрактов](https://github.com/Bidway/scada-backend-rust/tree/main/crates/contracts/docs).
 Файлы генерируются на стороне бэкенда и копируются без форматирования.
 
-Изменения после 1.31.0, которые требуют отдельного подключения в интерфейсе:
+Изменения после 1.31.0 и их подключение в интерфейсе
 
 - [1.32.0, настройки рабочего места](https://github.com/Bidway/scada-backend-rust/blob/75b7aa697c735d218661f9ecafd5a202a4a916d5/crates/contracts/docs/contract-6-editor.md).
   Список проектов возвращает `Project.image` (пустой объект до первой записи). Сейчас `toEditorProject` это поле отбрасывает.
@@ -25,6 +25,8 @@
 - [1.33.0, сбои скриптов](https://github.com/Bidway/scada-backend-rust/blob/75b7aa697c735d218661f9ecafd5a202a4a916d5/crates/contracts/docs/contract-7-monitor.md).
   `GET /api/v1/runtime/projects/{projectId}/script-failures` возвращает `ScriptFailureList` с числом повторов
   и временем первого и последнего сбоя. Доступ получают редакторы проекта и администраторы.
+  Раздел «Сбои скриптов» в редакторе читает список через `/api/runtime/rust/projects/{projectId}/script-failures`
+  при открытии и по кнопке «Обновить». Ответ 403 скрывает раздел до смены проекта.
   Ответ 404 означает, что проект не в эксплуатации. Пустой список означает отсутствие зарегистрированных сбоев.
 - [1.34.0, журнал администратора](https://github.com/Bidway/scada-backend-rust/blob/75b7aa697c735d218661f9ecafd5a202a4a916d5/crates/contracts/docs/contract-7-monitor.md).
   `GET /api/v1/runtime/actions` принимает `CommonActionLogQuery` с необязательным фильтром `projectId`.

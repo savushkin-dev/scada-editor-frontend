@@ -1,5 +1,6 @@
 'use client';
 
+import { RustFailures } from './RustFailures';
 import { reloadRustScene } from '../../model/reloadRustScene';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -47,6 +48,7 @@ export function RustDocumentActions() {
   }
   return (
     <>
+      {project && canEdit && <RustFailures key={project.id} projectId={project.id} />}
       {project && canEdit && draft && (
         <RustSettingsButton key={project.id} id={project.id} currentOnly />
       )}

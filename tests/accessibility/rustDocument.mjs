@@ -1,3 +1,4 @@
+import { failureFixture, verifyFailures } from './rustFailures.mjs';
 import { verifyMonitorMenu } from './rustMonitorMenu.mjs';
 import { exportSceneFile, importSceneFile } from './rustSceneFile.mjs';
 import { verifyAppearance, checkAppearance } from './rustAppearance.mjs';
@@ -20,9 +21,12 @@ export async function verifyRustDocument(browser, freePort, waitForServer) {
   const origin = 'http://' + host + ':' + port;
   const sceneWrites = [];
   let scene, savedView, savedRoot, template;
+  let failureReads = 0;
 
   const mock = createServer(async (q, s) => {
     s.setHeader('content-type', 'application/json');
+    if (q.url === '/api/v1/runtime/projects/27/script-failures')
+      return s.end(JSON.stringify(failureFixture(savedRoot, ++failureReads)));
     if (q.url.startsWith('/api/v1/editor/templates') && q.method === 'POST') {
       let body = '';
       for await (const chunk of q) body += chunk;
@@ -120,6 +124,7 @@ export async function verifyRustDocument(browser, freePort, waitForServer) {
         if (route.request().url().endsWith('/ws-ticket'))
           return route.fulfill({ json: { ticket: 'fixture' } });
         const url = new URL(route.request().url()).pathname.replace(/\/$/, '');
+        if (url.endsWith('/script-failures')) return route.continue();
         if (url.endsWith('/rust/templates')) return route.continue();
         if (url.endsWith('/scene') || url.endsWith('/scene/12')) return route.continue();
         if (url.endsWith('/settings')) {
@@ -265,6 +270,7 @@ export async function verifyRustDocument(browser, freePort, waitForServer) {
       assert.deepEqual(savedRoot.properties[0].tag, { relative: 'ST' });
       assert.equal(savedRoot.properties[0].default, 3);
       const child = savedRoot.children[0].component;
+      await verifyFailures(page);
       assert.equal(child.zIndex, 7);
       assert.equal(child.name, 'Привод');
       assert.deepEqual(child.gestures.find((g) => g.on === 'click').run, { kind: 'menu' });
