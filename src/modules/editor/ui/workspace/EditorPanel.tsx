@@ -44,14 +44,18 @@ export function EditorPanel() {
     },
     [scene, isVersionPreview],
   );
-  const { handlers, overlay } = useRustPointer(isRustDraft && !isVersionPreview);
+  const { handlers, overlay, editorStage } = useRustPointer(isRustDraft && !isVersionPreview);
   // Каждая сцена помнит своё положение камеры (у монитора память своя).
   useSceneCameraMemory('editor');
 
   return (
     <div className="relative h-full w-full" {...handlers}>
       <RustViewContext.Provider value={rustView}>
-        <Canvas readOnly={isVersionPreview || isRustDraft} archive={isRustDraft} />
+        <Canvas
+          editorStage={editorStage}
+          readOnly={isVersionPreview || isRustDraft}
+          archive={isRustDraft}
+        />
       </RustViewContext.Provider>
       {overlay}
       {!isVersionPreview && <PlacementHint />}

@@ -1,16 +1,37 @@
 import { leaveRustGroup } from '../../../model/rustGroup';
-import { useEffect } from 'react';
+import type Konva from 'konva';
+import { beginArrowMove, type ArrowMove } from './rustArrowMove';
+import { useLayoutEffect, useRef } from 'react';
 import { isModalOpen } from '@/shared/ui/dialog/modalStore';
-import { previewElements } from '../../../model/rustFramePreview';
 import { useEditorStore } from '../../../model/editorStore';
 import { canEditRustDraft } from '../../../model/rustEditAccess';
 import { runRustAction, type RustAction } from '../../../model/rustCanvas';
-import { canvasLayout, selectionBox } from '../../../lib/rustCanvasLayout';
+import { type HandleBox } from '../../../lib/rustCanvasLayout';
 
-export function useRustKeys(enabled: boolean, dragging: boolean) {
-  useEffect(() => {
+export function useRustKeys(enabled: boolean, dragging: boolean, boxes: HandleBox[]) {
+  const editorStage = useRef<Konva.Stage>(null);
+  const outline = useRef<SVGGElement>(null);
+  useLayoutEffect(() => {
     if (!enabled) return;
+    let move: ArrowMove | undefined;
+    function finish() {
+      const current = move;
+      move = undefined;
+      current?.end(true);
+    }
+    function keyup(e: KeyboardEvent) {
+      if (move?.release(e.code)) finish();
+    }
     function keydown(e: KeyboardEvent) {
+      if (move && !e.code.startsWith('Arrow') && !e.code.startsWith('Shift')) {
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          move.end(false);
+          move = undefined;
+          return;
+        }
+        finish();
+      }
       if (e.defaultPrevented || !canEditRustDraft() || isModalOpen() || e.altKey) return;
       const state = useEditorStore.getState();
       if (state.isSaving || state.pendingPlacement) return;
@@ -47,7 +68,7 @@ export function useRustKeys(enabled: boolean, dragging: boolean) {
         : { Delete: 'delete', Backspace: 'delete' };
       if (ctrl && e.code === 'KeyA') {
         e.preventDefault();
-        const items = canvasLayout(previewElements(state), state.activeGroupKey);
+        const items = boxes;
         const parent =
           items.find((b) => state.selectedIds.includes(b.key))?.parent ??
           state.activeGroupKey ??
@@ -72,22 +93,23 @@ export function useRustKeys(enabled: boolean, dragging: boolean) {
         return;
       }
       if (ctrl || !e.code.startsWith('Arrow') || !state.selectedIds.length) return;
-      const selected = canvasLayout(previewElements(state), state.activeGroupKey).filter((b) =>
-        state.selectedIds.includes(b.key),
-      );
-      if (!selected.length) return;
+      if (dragging || !outline.current || !editorStage.current) return;
+      move ??= beginArrowMove(state, boxes, editorStage.current, outline.current);
+      if (!move) return;
       e.preventDefault();
-      const b =
-        selected.length === 1
-          ? { x: selected[0].localX, y: selected[0].localY }
-          : selectionBox(selected);
-      const step = e.shiftKey ? 20 : 1;
-      runRustAction({
-        x: b.x + (e.code === 'ArrowRight' ? step : e.code === 'ArrowLeft' ? -step : 0),
-        y: b.y + (e.code === 'ArrowDown' ? step : e.code === 'ArrowUp' ? -step : 0),
-      });
+      move.step(e.code, e.shiftKey);
     }
     window.addEventListener('keydown', keydown);
-    return () => window.removeEventListener('keydown', keydown);
-  }, [enabled, dragging]);
+    window.addEventListener('keyup', keyup);
+    window.addEventListener('blur', finish);
+    window.addEventListener('pointerdown', finish, true);
+    return () => {
+      move?.end(false);
+      window.removeEventListener('keydown', keydown);
+      window.removeEventListener('keyup', keyup);
+      window.removeEventListener('blur', finish);
+      window.removeEventListener('pointerdown', finish, true);
+    };
+  }, [enabled, dragging, boxes]);
+  return { editorStage, outline };
 }

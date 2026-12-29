@@ -98,10 +98,10 @@ export function useRustPointer(enabled: boolean) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [hover, setHover] = useState<HandleBox>();
   const context = useRustMenu(enabled && edit);
-  useRustKeys(enabled && edit && !context.menu, !!drag);
+  const { editorStage, outline } = useRustKeys(enabled && edit && !context.menu, !!drag, boxes);
   useCancelDrag(drag, setDrag);
   if (!enabled || !edit || busy || !elements || !camera || !ids)
-    return { handlers: {}, overlay: null };
+    return { editorStage, handlers: {}, overlay: null };
   const { zoom, x, y } = camera;
   function position(e: MouseEvent<HTMLDivElement>) {
     const r = e.currentTarget.getBoundingClientRect();
@@ -233,26 +233,28 @@ export function useRustPointer(enabled: boolean) {
           <RustContour item={hover} box={hover} zoom={zoom} hover />
         </g>
       )}
-      {selected.map((item) => {
-        const box = preview(item, drag?.source === elements ? drag : null);
-        const w = box.w * zoom,
-          h = box.h * zoom;
-        return (
-          <g
-            className={container ? 'text-success' : undefined}
-            key={item.key}
-            transform={`translate(${x + box.x * zoom} ${y + box.y * zoom}) rotate(${box.rotation})`}
-          >
-            <RustContour item={item} box={box} zoom={zoom} />
-            {selected.length === 1 && (
-              <>
-                <circle cx={w / 2} cy={-26} r={5} className="fill-card" />
-                <rect x={w - 5} y={h - 5} width={10} height={10} className="fill-card" />
-              </>
-            )}
-          </g>
-        );
-      })}
+      <g ref={outline}>
+        {selected.map((item) => {
+          const box = preview(item, drag?.source === elements ? drag : null);
+          const w = box.w * zoom,
+            h = box.h * zoom;
+          return (
+            <g
+              className={container ? 'text-success' : undefined}
+              key={item.key}
+              transform={`translate(${x + box.x * zoom} ${y + box.y * zoom}) rotate(${box.rotation})`}
+            >
+              <RustContour item={item} box={box} zoom={zoom} />
+              {selected.length === 1 && (
+                <>
+                  <circle cx={w / 2} cy={-26} r={5} className="fill-card" />
+                  <rect x={w - 5} y={h - 5} width={10} height={10} className="fill-card" />
+                </>
+              )}
+            </g>
+          );
+        })}
+      </g>
       {drag && !drag.hit && (
         <g transform={`translate(${x} ${y}) scale(${zoom})`}>
           <rect
@@ -268,6 +270,7 @@ export function useRustPointer(enabled: boolean) {
     </svg>
   );
   return {
+    editorStage,
     handlers,
     overlay: (
       <>

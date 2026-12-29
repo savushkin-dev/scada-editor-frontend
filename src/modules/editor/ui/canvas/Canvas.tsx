@@ -1,39 +1,50 @@
-"use client";
+'use client';
 
-import React, { useMemo, useRef, useState, useCallback } from "react";
-import Konva from "konva";
-import { Stage, Layer } from "react-konva";
+import React, { useMemo, useRef, useState, useCallback } from 'react';
+import Konva from 'konva';
+import { Stage, Layer } from 'react-konva';
 
-import { useShallow } from "zustand/react/shallow";
+import { useShallow } from 'zustand/react/shallow';
 
-import { useEditorStore } from "../../model/editorStore";
-import {useRuntimeOverlayStore, snap, resolveSheet, getChildElements, getElementIndex, selectVisibleRootKeys, monitorViewFromCamera, resolveMonitorView, sortByZIndex} from "@/core/scene";
-import {NON_TRANSFORMABLE, CanvasNode, useThemeColors, RuntimeNoticeLayer} from "@/core/canvas";
+import { useEditorStore } from '../../model/editorStore';
+import {
+  useRuntimeOverlayStore,
+  snap,
+  resolveSheet,
+  getChildElements,
+  getElementIndex,
+  selectVisibleRootKeys,
+  monitorViewFromCamera,
+  resolveMonitorView,
+  sortByZIndex,
+} from '@/core/scene';
+import { NON_TRANSFORMABLE, CanvasNode, useThemeColors, RuntimeNoticeLayer } from '@/core/canvas';
 // Импорт ради побочного эффекта: глобальные настройки Konva (порог начала drag'а)
 // должны примениться до создания Stage.
-import "./lib/konvaConfig";
+import './lib/konvaConfig';
 
-import { TextEditorOverlay } from "./TextEditorOverlay";
-import { ZoomControls } from "./ZoomControls";
-import { CanvasContextMenu } from "./CanvasContextMenu";
-import { useCanvasRect } from "./hooks/useCanvasRect";
-import { useEditorHotkeys } from "./hooks/useEditorHotkeys";
-import { useStageInteractions } from "./hooks/useStageInteractions";
-import { useMultiDragAndGuides } from "./hooks/useMultiDragAndGuides";
-import { useZoomControls } from "./hooks/useZoomControls";
-import { useHoverHighlight } from "./hooks/useHoverHighlight";
-import { usePendingPlacement } from "./hooks/usePendingPlacement";
-import { MonitorInteractionLayer } from "./layers/MonitorInteractionLayer";
-import type { EditorRenderContext } from "@/core/canvas";
-import type { CanvasMenuState } from "./types";
-import { CanvasModals } from "./CanvasModals";
-import { BackgroundLayer } from "./layers/BackgroundLayer";
-import { OverlayLayer } from "./layers/OverlayLayer";
-import { useElementClick } from "./hooks/useElementClick";
-import { useMonitorClicks } from "./hooks/useMonitorClicks";
-import { useEditorContextMenu } from "./hooks/useEditorContextMenu";
+import { TextEditorOverlay } from './TextEditorOverlay';
+import { ZoomControls } from './ZoomControls';
+import { CanvasContextMenu } from './CanvasContextMenu';
+import { useCanvasRect } from './hooks/useCanvasRect';
+import { useEditorHotkeys } from './hooks/useEditorHotkeys';
+import { useStageInteractions } from './hooks/useStageInteractions';
+import { useMultiDragAndGuides } from './hooks/useMultiDragAndGuides';
+import { useZoomControls } from './hooks/useZoomControls';
+import { useHoverHighlight } from './hooks/useHoverHighlight';
+import { usePendingPlacement } from './hooks/usePendingPlacement';
+import { MonitorInteractionLayer } from './layers/MonitorInteractionLayer';
+import type { EditorRenderContext } from '@/core/canvas';
+import type { CanvasMenuState } from './types';
+import { CanvasModals } from './CanvasModals';
+import { BackgroundLayer } from './layers/BackgroundLayer';
+import { OverlayLayer } from './layers/OverlayLayer';
+import { useElementClick } from './hooks/useElementClick';
+import { useMonitorClicks } from './hooks/useMonitorClicks';
+import { useEditorContextMenu } from './hooks/useEditorContextMenu';
 
 interface CanvasProps {
+  editorStage?: React.RefObject<Konva.Stage | null>;
   /**
    * Режим монитора: сцена только отображается. Layer выключается из hit-графа
    * Konva (listening=false) — клики/drag/dblclick по фигурам не работают,
@@ -47,52 +58,92 @@ interface CanvasProps {
   archive?: boolean;
 }
 
-export function Canvas({ readOnly = false, archive = false }: CanvasProps) {
+export function Canvas({ editorStage, readOnly = false, archive = false }: CanvasProps) {
   // Точечный срез вместо подписки на весь стор: без него холст перерисовывался на
   // ЛЮБОЕ изменение (sceneList, projectList, clipboard, currentProject …), а не
   // только на то, что он рисует. Ср. тот же приём в WorkSpace.
   const {
-    elements, selectedIds, selectMultiple, setCanvasRect,
-    deleteSelectedElement, copySelectedElement, pasteSelectedElement,
-    camera, scene, setCameraPan, updateElementVisual,
-    activeGroupKey, enterGroup, exitGroup, clearSelection,
+    elements,
+    selectedIds,
+    selectMultiple,
+    setCanvasRect,
+    deleteSelectedElement,
+    copySelectedElement,
+    pasteSelectedElement,
+    camera,
+    scene,
+    setCameraPan,
+    updateElementVisual,
+    activeGroupKey,
+    enterGroup,
+    exitGroup,
+    clearSelection,
     canvasRect,
-    moveSelectedBy, duplicateSelected, selectAllInScope, setCamera,
-    pendingPlacement, setEditingTextKey, editingTextKey,
-    groupSelected, ungroupSelected,
+    moveSelectedBy,
+    duplicateSelected,
+    selectAllInScope,
+    setCamera,
+    pendingPlacement,
+    setEditingTextKey,
+    editingTextKey,
+    groupSelected,
+    ungroupSelected,
     setMonitorView,
-  } = useEditorStore(useShallow(s => ({
-    elements: s.elements, selectedIds: s.selectedIds, selectMultiple: s.selectMultiple,
-    setCanvasRect: s.setCanvasRect,
-    deleteSelectedElement: s.deleteSelectedElement, copySelectedElement: s.copySelectedElement,
-    pasteSelectedElement: s.pasteSelectedElement,
-    camera: s.camera, scene: s.scene, setCameraPan: s.setCameraPan,
-    updateElementVisual: s.updateElementVisual,
-    activeGroupKey: s.activeGroupKey, enterGroup: s.enterGroup, exitGroup: s.exitGroup,
-    clearSelection: s.clearSelection,
-    canvasRect: s.canvasRect,
-    moveSelectedBy: s.moveSelectedBy, duplicateSelected: s.duplicateSelected,
-    selectAllInScope: s.selectAllInScope, setCamera: s.setCamera,
-    pendingPlacement: s.pendingPlacement,
-    setEditingTextKey: s.setEditingTextKey, editingTextKey: s.editingTextKey,
-    groupSelected: s.groupSelected, ungroupSelected: s.ungroupSelected,
-    setMonitorView: s.setMonitorView,
-  })));
+  } = useEditorStore(
+    useShallow((s) => ({
+      elements: s.elements,
+      selectedIds: s.selectedIds,
+      selectMultiple: s.selectMultiple,
+      setCanvasRect: s.setCanvasRect,
+      deleteSelectedElement: s.deleteSelectedElement,
+      copySelectedElement: s.copySelectedElement,
+      pasteSelectedElement: s.pasteSelectedElement,
+      camera: s.camera,
+      scene: s.scene,
+      setCameraPan: s.setCameraPan,
+      updateElementVisual: s.updateElementVisual,
+      activeGroupKey: s.activeGroupKey,
+      enterGroup: s.enterGroup,
+      exitGroup: s.exitGroup,
+      clearSelection: s.clearSelection,
+      canvasRect: s.canvasRect,
+      moveSelectedBy: s.moveSelectedBy,
+      duplicateSelected: s.duplicateSelected,
+      selectAllInScope: s.selectAllInScope,
+      setCamera: s.setCamera,
+      pendingPlacement: s.pendingPlacement,
+      setEditingTextKey: s.setEditingTextKey,
+      editingTextKey: s.editingTextKey,
+      groupSelected: s.groupSelected,
+      ungroupSelected: s.ungroupSelected,
+      setMonitorView: s.setMonitorView,
+    })),
+  );
   // «Нет данных» — рантайм-слой монитора (core/scene), не стор редактора.
-  const noDataElementKeys = useRuntimeOverlayStore(s => s.noDataKeys);
+  const noDataElementKeys = useRuntimeOverlayStore((s) => s.noDataKeys);
 
   const { resolvedTheme, themeColors } = useThemeColors();
 
   const [contextMenu, setContextMenu] = useState<CanvasMenuState | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const stageRef = useRef<Konva.Stage>(null);
+  const localStage = useRef<Konva.Stage>(null);
+  const stageRef = editorStage ?? localStage;
 
   useCanvasRect(containerRef, setCanvasRect);
   useEditorHotkeys({
     enabled: !readOnly,
-    activeGroupKey, exitGroup, clearSelection, deleteSelectedElement, copySelectedElement, pasteSelectedElement,
-    duplicateSelected, selectAllInScope, moveSelectedBy, groupSelected, ungroupSelected,
+    activeGroupKey,
+    exitGroup,
+    clearSelection,
+    deleteSelectedElement,
+    copySelectedElement,
+    pasteSelectedElement,
+    duplicateSelected,
+    selectAllInScope,
+    moveSelectedBy,
+    groupSelected,
+    ungroupSelected,
   });
 
   // Общий индекс массива (кэшируется по ссылке на него): key→элемент и
@@ -105,7 +156,7 @@ export function Canvas({ readOnly = false, archive = false }: CanvasProps) {
   // массива. Сортируем ДО отсечения по видимой области: selectVisibleRootKeys
   // только фильтрует и порядок сохраняет.
   const rootElements = useMemo(
-    () => sortByZIndex(getChildElements(String(scene?.id ?? ""), elementIndex)),
+    () => sortByZIndex(getChildElements(String(scene?.id ?? ''), elementIndex)),
     [elementIndex, scene],
   );
 
@@ -119,23 +170,49 @@ export function Canvas({ readOnly = false, archive = false }: CanvasProps) {
 
   const { resolveClickTarget, handleElementClick, onTableCellClick } = useElementClick();
 
-  const { handleStagePlacementClick, placementDropProps } = usePendingPlacement({ stageRef, pendingPlacement });
+  const { handleStagePlacementClick, placementDropProps } = usePendingPlacement({
+    stageRef,
+    pendingPlacement,
+  });
 
-  const { selectionRect, handleWheel, handleStageMouseDown, handleStageMouseMove, handleStageMouseUp } = useStageInteractions({
-    stageRef, setCameraPan,
-    elements, elementsMap, selectedIds, selectMultiple,
-    activeGroupKey, exitGroup, closeMenu, resolveClickTarget,
+  const {
+    selectionRect,
+    handleWheel,
+    handleStageMouseDown,
+    handleStageMouseMove,
+    handleStageMouseUp,
+  } = useStageInteractions({
+    stageRef,
+    setCameraPan,
+    elements,
+    elementsMap,
+    selectedIds,
+    selectMultiple,
+    activeGroupKey,
+    exitGroup,
+    closeMenu,
+    resolveClickTarget,
     readOnly,
   });
 
   // ---- Hover-подсветка (как в Figma: показываем рамку того, что выберется по клику) ----
   const { hoverHighlight, handleStageMouseOver, clearHover } = useHoverHighlight({
-    elementsMap, elements, selectedIds, resolveClickTarget,
+    elementsMap,
+    elements,
+    selectedIds,
+    resolveClickTarget,
   });
 
-  const { guides, handleStageDragStart, handleStageDragMove, handleStageDragEnd } = useMultiDragAndGuides({
-    stageRef, zoom: camera.zoom, elements, elementsMap, selectedIds, moveSelectedBy, clearHover,
-  });
+  const { guides, handleStageDragStart, handleStageDragMove, handleStageDragEnd } =
+    useMultiDragAndGuides({
+      stageRef,
+      zoom: camera.zoom,
+      elements,
+      elementsMap,
+      selectedIds,
+      moveSelectedBy,
+      clearHover,
+    });
 
   // ---- Transformer: одиночное выделение бокс-элементов (8 ручек + поворот) ----
   const transformTarget = useMemo(() => {
@@ -147,30 +224,49 @@ export function Canvas({ readOnly = false, archive = false }: CanvasProps) {
 
   // ---- Culling: на больших схемах монтируем только то, что рядом с экраном ----
   const visibleRootKeys = useMemo(
-    () => selectVisibleRootKeys({
-      rootElements,
-      elementIndex,
-      camera,
-      canvasRect,
-      selectedIds,
-      activeGroupKey,
-    }),
+    () =>
+      selectVisibleRootKeys({
+        rootElements,
+        elementIndex,
+        camera,
+        canvasRect,
+        selectedIds,
+        activeGroupKey,
+      }),
     [rootElements, elementIndex, camera, canvasRect, selectedIds, activeGroupKey],
   );
 
   const { zoomStep, zoomTo, zoomFit, zoomFitSheet } = useZoomControls({ canvasRect, setCamera });
 
   const { handleMonitorContextMenu, handleMonitorClick, handleMonitorDblClick } = useMonitorClicks({
-    stageRef, readOnly, archive, closeMenu, setContextMenu, enterGroup,
+    stageRef,
+    readOnly,
+    archive,
+    closeMenu,
+    setContextMenu,
+    enterGroup,
   });
 
   const {
-    handleEditorContextMenu, moveToGroupState, closeMoveToGroup, addComponentState, closeAddComponent,
-  } = useEditorContextMenu({ elements, elementsMap, resolveClickTarget, closeMenu, setContextMenu });
+    handleEditorContextMenu,
+    moveToGroupState,
+    closeMoveToGroup,
+    addComponentState,
+    closeAddComponent,
+  } = useEditorContextMenu({
+    elements,
+    elementsMap,
+    resolveClickTarget,
+    closeMenu,
+    setContextMenu,
+  });
 
   const handleStageContextMenu = (e: Konva.KonvaEventObject<PointerEvent>) => {
     e.evt.preventDefault();
-    if (readOnly) { handleMonitorContextMenu(e); return; }
+    if (readOnly) {
+      handleMonitorContextMenu(e);
+      return;
+    }
     handleEditorContextMenu(e);
   };
 
@@ -179,15 +275,29 @@ export function Canvas({ readOnly = false, archive = false }: CanvasProps) {
   // редактируемый текст, сфокусированная ячейка), каждый узел читает про себя
   // сам — см. useElementRenderState. Пока это ехало общим контекстом, React.memo
   // на узлах не срабатывал ни разу: любая правка перерисовывала всю сцену.
-  const ctx: EditorRenderContext = useMemo(() => ({
-    themeColors, snap,
-    updateElementVisual, onElementClick: handleElementClick, enterGroup, resolveClickTarget, closeMenu,
-    onStartTextEdit: setEditingTextKey,
-    onTableCellClick,
-  }), [
-    themeColors, updateElementVisual, handleElementClick, enterGroup,
-    resolveClickTarget, closeMenu, setEditingTextKey, onTableCellClick,
-  ]);
+  const ctx: EditorRenderContext = useMemo(
+    () => ({
+      themeColors,
+      snap,
+      updateElementVisual,
+      onElementClick: handleElementClick,
+      enterGroup,
+      resolveClickTarget,
+      closeMenu,
+      onStartTextEdit: setEditingTextKey,
+      onTableCellClick,
+    }),
+    [
+      themeColors,
+      updateElementVisual,
+      handleElementClick,
+      enterGroup,
+      resolveClickTarget,
+      closeMenu,
+      setEditingTextKey,
+      onTableCellClick,
+    ],
+  );
 
   return (
     <div
@@ -198,7 +308,7 @@ export function Canvas({ readOnly = false, archive = false }: CanvasProps) {
       {...placementDropProps}
       className="relative w-full h-full overflow-hidden bg-card context-menu-container"
     >
-      <div style={{ width: "100%", height: "100%" }} onContextMenu={(e) => e.preventDefault()}>
+      <div style={{ width: '100%', height: '100%' }} onContextMenu={(e) => e.preventDefault()}>
         <Stage
           ref={stageRef}
           // Stage — строго под размер видимой области (canvasRect), а НЕ под размер
@@ -227,13 +337,18 @@ export function Canvas({ readOnly = false, archive = false }: CanvasProps) {
           onMouseOver={readOnly ? undefined : handleStageMouseOver}
           onMouseLeave={clearHover}
         >
-          <BackgroundLayer sheet={sheet} zoom={camera.zoom} themeColors={themeColors} resolvedTheme={resolvedTheme} />
+          <BackgroundLayer
+            sheet={sheet}
+            zoom={camera.zoom}
+            themeColors={themeColors}
+            resolvedTheme={resolvedTheme}
+          />
 
           {/* Слой содержимого: сами фигуры.
               readOnly (монитор): слой вне hit-графа Konva — фигуры не кликаются
               и не драгаются, при этом пан/зум Stage работают как обычно. */}
           <Layer listening={!readOnly}>
-            {visibleRootKeys.map(key => (
+            {visibleRootKeys.map((key) => (
               <CanvasNode key={key} elementKey={key} ctx={ctx} />
             ))}
           </Layer>
@@ -257,7 +372,9 @@ export function Canvas({ readOnly = false, archive = false }: CanvasProps) {
 
           {/* Монитор: отдельный слой кликов по элементам с обработчиками событий
               (основной слой в readOnly не слушает — интерактив только здесь). */}
-          {readOnly && !archive && <MonitorInteractionLayer elements={elements} elementsMap={elementsMap} />}
+          {readOnly && !archive && (
+            <MonitorInteractionLayer elements={elements} elementsMap={elementsMap} />
+          )}
         </Stage>
       </div>
 
@@ -283,7 +400,10 @@ export function Canvas({ readOnly = false, archive = false }: CanvasProps) {
         viewLocked={!!monitorView}
         // Замок фиксирует то, что видно СЕЙЧАС; повторное нажатие снимает фиксацию.
         onToggleViewLock={() => {
-          if (monitorView) { setMonitorView(null); return; }
+          if (monitorView) {
+            setMonitorView(null);
+            return;
+          }
           if (canvasRect) setMonitorView(monitorViewFromCamera(camera, canvasRect));
         }}
       />
