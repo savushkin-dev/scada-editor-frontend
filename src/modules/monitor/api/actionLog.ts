@@ -36,6 +36,7 @@ export interface ActionLogRecord {
 }
 
 export interface ActionLogFilter {
+  rustJournal?: 'projectWithFallback' | 'common';
   rust?: boolean;
   from: number;
   to: number;
@@ -50,7 +51,7 @@ export async function fetchActionLog(
   page: number | string,
   size: number,
   signal?: AbortSignal,
-): Promise<{ rows: ActionLogRecord[]; next?: number | string }> {
+): Promise<{ rows: ActionLogRecord[]; next?: number | string; common?: boolean }> {
   if (filter.rust)
     return fetchRustActionLog(filter, typeof page === 'string' ? page : undefined, size, signal);
   if (typeof page !== 'number') throw new Error('Некорректная страница');
