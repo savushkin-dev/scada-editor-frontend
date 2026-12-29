@@ -47,6 +47,7 @@ function testBody(path: string, method: string) {
     '/api/editor/scene': { name: 'test', project_id: 1 },
     '/api/editor/project': { name: 'test' },
     '/api/editor/project/[id]': { name: 'test' },
+    '/api/editor/projects/[projectId]/image': { image: { pinnedScenes: [1] } },
     '/api/editor/projects/[projectId]/runtime': { inOperation: false },
     '/api/editor/projects/[projectId]/runtime/prod': { releaseNo: 1 },
     '/api/runtime/rust/projects/[projectId]/archive/replay': { from, to, tags: [tag] },

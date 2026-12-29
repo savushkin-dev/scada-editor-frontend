@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
+import { GET as failures } from '@/app/api/runtime/rust/projects/[projectId]/script-failures/route';
 import { GET as objects } from '@/app/api/runtime/rust/projects/[projectId]/objects/route';
 import { GET as values } from '@/app/api/runtime/rust/projects/[projectId]/values/route';
 import { GET as component } from '@/app/api/runtime/rust/projects/[projectId]/component-values/route';
@@ -32,6 +33,7 @@ afterEach(() => {
 });
 
 it.each([
+  ['script-failures', failures],
   ['objects', objects],
   ['values', values],
 ] as const)('проксирует %s только в выбранный проект', async (path, route) => {

@@ -1,15 +1,29 @@
-import {create} from "zustand";
-import {hasPinnedSettings, MAX_PINS, PINNED_SETTINGS_KEY, PinnedScene, PinnedTabs, pinsToSettings, RECIPES_TAB_KEY, readPinnedTabs, readPinsFromSettings, writePinnedTabs, fetchProjectSettings, ProjectSettingsUnsupported, saveProjectSetting} from "@/core/project";
-import {useEditorStore} from "./editorStore";
-import {canWriteCurrentProject} from "./editorStoreInternals";
-import {toast} from "sonner";
+import { create } from 'zustand';
+import {
+  hasPinnedSettings,
+  MAX_PINS,
+  PINNED_SETTINGS_KEY,
+  PinnedScene,
+  PinnedTabs,
+  pinsToSettings,
+  RECIPES_TAB_KEY,
+  readPinnedTabs,
+  readPinsFromSettings,
+  writePinnedTabs,
+  fetchProjectSettings,
+  ProjectSettingsUnsupported,
+  saveProjectSetting,
+} from '@/core/project';
+import { useEditorStore } from './editorStore';
+import { canWriteCurrentProject, canManageScenes } from './editorStoreInternals';
+import { toast } from 'sonner';
 
 /**
  * Закреплённые схемы текущего проекта — панель быстрого доступа в полосе вкладок.
  *
  * Это общая настройка ПРОЕКТА (docs/contract/2026-09-30-project-image-contract.md): инженер
  * закрепляет и упорядочивает схемы в редакторе, и те же вкладки видят все — коллеги в редакторе и
- * операторы в мониторе. В мониторе список только читается. localStorage — кэш (вкладки сразу, до
+ * операторы в мониторе. В мониторе список только читается. Только для Java localStorage — кэш (вкладки сразу, до
  * ответа сервера) и запасной путь, пока бэкенд ручек настроек не знает (`supported: false`).
  *
  * Отдельный маленький стор, а не поле `useEditorStore`: это не состояние документа. Реактивность
@@ -30,7 +44,9 @@ interface PinnedScenesState {
    * с сервера. Зовётся на смену проекта и на возврат во вкладку браузера — чтобы чужое
    * закрепление появилось без перезагрузки.
    */
-  hydrate: () => void;
+  hydrate: (rust?: boolean) => void;
+  rustProject?: number;
+  busy: boolean;
   togglePin: (scene: PinnedScene) => void;
   unpin: (sceneId: number) => void;
   /**
@@ -51,15 +67,20 @@ const currentProjectId = (): number | null => useEditorStore.getState().currentP
  * (PUT image — edit) закрепления тоже только видны.
  */
 const canEditPins = (): boolean =>
-  useEditorStore.getState().sceneSource === "draft" && canWriteCurrentProject();
+  useEditorStore.getState().sceneSource === 'draft' &&
+  (usePinnedScenesStore.getState().rustProject !== undefined
+    ? canManageScenes() && !useEditorStore.getState().versionPreview
+    : canWriteCurrentProject());
 
 /** Номер последнего `hydrate`: ответ сервера на прошлый проект не должен лечь поверх нового. */
 let hydrateSeq = 0;
 
 /** Имя схемы для вкладки: из списка схем, иначе из кэша. */
-const nameResolver = (cached: PinnedTabs) => (id: number): string | undefined =>
-  useEditorStore.getState().sceneList.find(s => s.id === id)?.name
-  ?? cached.pins.find(p => p.id === id)?.name;
+const nameResolver =
+  (cached: PinnedTabs) =>
+  (id: number): string | undefined =>
+    useEditorStore.getState().sceneList.find((s) => s.id === id)?.name ??
+    cached.pins.find((p) => p.id === id)?.name;
 
 /**
  * Кладёт порядок в стор и кэш, затем — на сервер. Сервер отказал — откат к прежнему списку:
@@ -72,22 +93,47 @@ const commit = (
 ) => {
   const projectId = currentProjectId();
   if (projectId == null) return;
-  const previous: PinnedTabs = {pins: get().pins, recipesIndex: get().recipesIndex};
+  const previous: PinnedTabs = { pins: get().pins, recipesIndex: get().recipesIndex };
+  if (get().rustProject !== undefined) {
+    if (get().rustProject !== projectId || get().busy) return;
+    if (!get().supported) {
+      toast.error('Настройки рабочего места недоступны. Обновите страницу.');
+      return;
+    }
+    const seq = ++hydrateSeq;
+    set({ ...tabs, busy: true });
+    void saveProjectSetting(
+      projectId,
+      PINNED_SETTINGS_KEY,
+      tabs.pins.map((p) => p.id),
+      true,
+    )
+      .then((image) => {
+        if (seq !== hydrateSeq || currentProjectId() !== projectId) return;
+        set({ ...readPinsFromSettings(image, nameResolver(tabs)), busy: false });
+      })
+      .catch((err) => {
+        if (seq !== hydrateSeq || currentProjectId() !== projectId) return;
+        set({ ...previous, busy: false });
+        toast.error(err instanceof Error ? err.message : 'Не удалось сохранить закрепления');
+      });
+    return;
+  }
   writePinnedTabs(projectId, tabs);
   set(tabs);
   if (!get().supported) return;
 
-  saveProjectSetting(projectId, PINNED_SETTINGS_KEY, pinsToSettings(tabs)).catch(err => {
+  saveProjectSetting(projectId, PINNED_SETTINGS_KEY, pinsToSettings(tabs)).catch((err) => {
     if (err instanceof ProjectSettingsUnsupported) {
       // Бэкенд откатили или ещё не обновили — дальше работаем локально, правка остаётся.
-      set({supported: false});
+      set({ supported: false });
       return;
     }
     console.error(err);
     if (currentProjectId() !== projectId) return;
     writePinnedTabs(projectId, previous);
     set(previous);
-    toast.error("Не удалось сохранить закрепление для всех пользователей");
+    toast.error('Не удалось сохранить закрепление для всех пользователей');
   });
 };
 
@@ -96,26 +142,49 @@ export const usePinnedScenesStore = create<PinnedScenesState>((set, get) => ({
   recipesIndex: 0,
   supported: true,
 
-  hydrate: () => {
+  busy: false,
+  hydrate: (rust = false) => {
     const projectId = currentProjectId();
+    if (rust && projectId !== null && get().rustProject === projectId && get().busy) return;
     const seq = ++hydrateSeq;
+    if (rust && projectId !== null) {
+      const same = get().rustProject === projectId;
+      set({
+        rustProject: projectId,
+        busy: true,
+        supported: true,
+        ...(!same && { pins: [], recipesIndex: 0 }),
+      });
+      void fetchProjectSettings(projectId, undefined, true)
+        .then((image) => {
+          if (seq !== hydrateSeq || currentProjectId() !== projectId) return;
+          set({ ...readPinsFromSettings(image, nameResolver(get())), busy: false });
+        })
+        .catch(() => {
+          if (seq !== hydrateSeq || currentProjectId() !== projectId) return;
+          set({ busy: false, supported: false });
+        });
+      return;
+    }
+    set({ rustProject: undefined, busy: false, supported: true });
     if (projectId == null) {
-      set({pins: [], recipesIndex: 0});
+      set({ pins: [], recipesIndex: 0 });
       return;
     }
     const cached = readPinnedTabs(projectId);
     set(cached);
 
     fetchProjectSettings(projectId)
-      .then(settings => {
+      .then((settings) => {
         if (seq !== hydrateSeq || currentProjectId() !== projectId) return;
-        set({supported: true});
+        set({ supported: true });
         if (!hasPinnedSettings(settings)) {
           // На сервере закреплений ещё нет — переезд со старой, личной схемы хранения: первый
           // инженер, открывший проект в редакторе, отдаёт свои локальные закрепления всем.
           if (canEditPins() && cached.pins.length) {
-            void saveProjectSetting(projectId, PINNED_SETTINGS_KEY, pinsToSettings(cached))
-              .catch(err => console.warn("[pins] не удалось перенести закрепления на сервер:", err));
+            void saveProjectSetting(projectId, PINNED_SETTINGS_KEY, pinsToSettings(cached)).catch(
+              (err) => console.warn('[pins] не удалось перенести закрепления на сервер:', err),
+            );
           }
           return;
         }
@@ -123,23 +192,23 @@ export const usePinnedScenesStore = create<PinnedScenesState>((set, get) => ({
         writePinnedTabs(projectId, tabs);
         set(tabs);
       })
-      .catch(err => {
+      .catch((err) => {
         if (seq !== hydrateSeq) return;
         if (err instanceof ProjectSettingsUnsupported) {
-          set({supported: false});
+          set({ supported: false });
           return;
         }
         // Сеть или сервер: показываем кэш, это не повод для тоста.
-        console.warn("[pins] не удалось загрузить закрепления проекта:", err);
+        console.warn('[pins] не удалось загрузить закрепления проекта:', err);
       });
   },
 
   togglePin: (scene) => {
     if (currentProjectId() == null || !canEditPins()) return;
 
-    const {pins, recipesIndex} = get();
-    if (pins.some(p => p.id === scene.id)) {
-      commit(set, get, {pins: pins.filter(p => p.id !== scene.id), recipesIndex});
+    const { pins, recipesIndex } = get();
+    if (pins.some((p) => p.id === scene.id)) {
+      commit(set, get, { pins: pins.filter((p) => p.id !== scene.id), recipesIndex });
       return;
     }
 
@@ -148,21 +217,25 @@ export const usePinnedScenesStore = create<PinnedScenesState>((set, get) => ({
       return;
     }
     // Новая — в конец ряда закреплённых, «Рецепты» остаются на своём месте.
-    commit(set, get, {pins: [...pins, {id: scene.id, name: scene.name}], recipesIndex});
+    commit(set, get, { pins: [...pins, { id: scene.id, name: scene.name }], recipesIndex });
   },
 
   unpin: (sceneId) => {
     if (!canEditPins()) return;
-    const {pins, recipesIndex} = get();
-    if (!pins.some(p => p.id === sceneId)) return;
-    commit(set, get, {pins: pins.filter(p => p.id !== sceneId), recipesIndex});
+    const { pins, recipesIndex } = get();
+    if (!pins.some((p) => p.id === sceneId)) return;
+    commit(set, get, { pins: pins.filter((p) => p.id !== sceneId), recipesIndex });
   },
 
   reorder: (orderedKeys) => {
     if (!canEditPins()) return;
-    const {pins, recipesIndex} = get();
+    const { pins, recipesIndex } = get();
 
-    const byKey = new Map<string, PinnedScene>(pins.map(p => [`scene:${p.id}`, p]));
+    const visible =
+      get().rustProject === undefined
+        ? pins
+        : pins.filter((p) => useEditorStore.getState().sceneList.some((s) => s.id === p.id));
+    const byKey = new Map<string, PinnedScene>(visible.map((p) => [`scene:${p.id}`, p]));
     const nextPins: PinnedScene[] = [];
     let nextRecipesIndex = -1;
 
@@ -183,10 +256,10 @@ export const usePinnedScenesStore = create<PinnedScenesState>((set, get) => ({
     const keepRecipesIndex = nextRecipesIndex < 0 ? recipesIndex : nextRecipesIndex;
 
     // Состав обязан совпасть: перетаскивание меняет ПОРЯДОК, а не набор.
-    if (nextPins.length !== pins.length) return;
+    if (nextPins.length !== visible.length) return;
     // Холостая перестановка не должна писать в хранилище и дёргать подписчиков.
     if (keepRecipesIndex === recipesIndex && nextPins.every((p, i) => p.id === pins[i].id)) return;
 
-    commit(set, get, {pins: nextPins, recipesIndex: keepRecipesIndex});
+    commit(set, get, { pins: nextPins, recipesIndex: keepRecipesIndex });
   },
 }));
