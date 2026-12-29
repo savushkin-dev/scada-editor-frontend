@@ -8,7 +8,7 @@
  * камеры (`sceneCamera.ts`): один ключ на всё, `try/catch`, валидация на чтении, ограниченный размер.
  */
 
-const LS_PINS = "scada-editor:pinned-scenes";
+const LS_PINS = 'scada-editor:pinned-scenes';
 
 /** Сколько схем можно закрепить в одном проекте: шире полоса вкладок всё равно не нужна. */
 export const MAX_PINS = 12;
@@ -26,7 +26,7 @@ export interface PinnedScene {
 }
 
 /** Ключ вкладки «Рецепты» в перетаскиваемом ряду — она не схема, но место в ряду занимает. */
-export const RECIPES_TAB_KEY = "recipes";
+export const RECIPES_TAB_KEY = 'recipes';
 
 export interface PinnedTabs {
   pins: PinnedScene[];
@@ -44,7 +44,7 @@ interface ProjectPins extends PinnedTabs {
 
 type PinStore = Record<string, ProjectPins>;
 
-const keyOf = (projectId: number | string | null | undefined): string => String(projectId ?? "-");
+const keyOf = (projectId: number | string | null | undefined): string => String(projectId ?? '-');
 
 /** Отбрасывает мусор: запись без числового id или без непустого имени вкладкой быть не может. */
 const sanitize = (raw: unknown): PinnedScene[] => {
@@ -53,11 +53,11 @@ const sanitize = (raw: unknown): PinnedScene[] => {
   const seen = new Set<number>();
   for (const item of raw) {
     const pin = item as Partial<PinnedScene> | null;
-    if (!pin || typeof pin.id !== "number" || !Number.isFinite(pin.id)) continue;
-    if (typeof pin.name !== "string" || !pin.name) continue;
+    if (!pin || typeof pin.id !== 'number' || !Number.isSafeInteger(pin.id) || pin.id < 1) continue;
+    if (typeof pin.name !== 'string' || !pin.name) continue;
     if (seen.has(pin.id)) continue;
     seen.add(pin.id);
-    out.push({id: pin.id, name: pin.name});
+    out.push({ id: pin.id, name: pin.name });
     if (out.length >= MAX_PINS) break;
   }
   return out;
@@ -67,7 +67,7 @@ const readStore = (): PinStore => {
   try {
     const raw = localStorage.getItem(LS_PINS);
     const parsed = raw ? JSON.parse(raw) : null;
-    return parsed && typeof parsed === "object" ? (parsed as PinStore) : {};
+    return parsed && typeof parsed === 'object' ? (parsed as PinStore) : {};
   } catch {
     // Битый JSON или недоступное хранилище (приватный режим) — начинаем с чистого листа.
     return {};
@@ -83,17 +83,17 @@ const clampRecipesIndex = (raw: unknown, pinsLength: number): number => {
 
 /** Закреплённые схемы проекта и место «Рецептов» — в порядке, заданном перетаскиванием. */
 export function readPinnedTabs(projectId: number | string | null | undefined): PinnedTabs {
-  if (projectId == null) return {pins: [], recipesIndex: 0};
+  if (projectId == null) return { pins: [], recipesIndex: 0 };
 
   const entry = readStore()[keyOf(projectId)];
   const pins = sanitize(entry?.pins);
-  return {pins, recipesIndex: clampRecipesIndex(entry?.recipesIndex, pins.length)};
+  return { pins, recipesIndex: clampRecipesIndex(entry?.recipesIndex, pins.length) };
 }
 
 /** Сохраняет порядок вкладок проекта. */
 export function writePinnedTabs(
   projectId: number | string | null | undefined,
-  {pins, recipesIndex}: PinnedTabs,
+  { pins, recipesIndex }: PinnedTabs,
 ): void {
   if (projectId == null) return;
 
@@ -111,7 +111,7 @@ export function writePinnedTabs(
     keys
       .sort((a, b) => (store[b]?.t ?? 0) - (store[a]?.t ?? 0))
       .slice(MAX_PROJECTS)
-      .forEach(k => delete store[k]);
+      .forEach((k) => delete store[k]);
   }
 
   try {
@@ -129,7 +129,7 @@ export function writePinnedTabs(
 // ответа сервера) и запасным путём, пока бэкенд ручек не знает.
 
 /** Ключ в `image` проекта. */
-export const PINNED_SETTINGS_KEY = "pinnedScenes";
+export const PINNED_SETTINGS_KEY = 'pinnedScenes';
 
 /** То, что лежит на сервере: только id и порядок — имена берутся из списка схем. */
 export interface PinnedSettings {
@@ -140,7 +140,7 @@ export interface PinnedSettings {
 
 /** Есть ли в настройках закрепления вообще (пустой список — тоже «есть»: их сняли). */
 export const hasPinnedSettings = (settings: Record<string, unknown>): boolean =>
-  typeof settings[PINNED_SETTINGS_KEY] === "object" && settings[PINNED_SETTINGS_KEY] !== null;
+  typeof settings[PINNED_SETTINGS_KEY] === 'object' && settings[PINNED_SETTINGS_KEY] !== null;
 
 /**
  * Закрепления из настроек проекта. Имя вкладки — из `nameOf` (список схем или кэш), иначе
@@ -150,17 +150,26 @@ export function readPinsFromSettings(
   settings: Record<string, unknown>,
   nameOf: (id: number) => string | undefined,
 ): PinnedTabs {
-  const raw = settings[PINNED_SETTINGS_KEY] as {ids?: unknown; recipesIndex?: unknown} | null | undefined;
-  const ids = Array.isArray(raw?.ids) ? raw.ids : [];
-  const pins = sanitize(ids.map(id => ({
-    id,
-    name: typeof id === "number" ? (nameOf(id) || `Схема ${id}`) : "",
-  })));
-  return {pins, recipesIndex: clampRecipesIndex(raw?.recipesIndex, pins.length)};
+  const raw = settings[PINNED_SETTINGS_KEY] as
+    | { ids?: unknown; recipesIndex?: unknown }
+    | null
+    | undefined;
+  const ids = Array.isArray(raw) ? raw : Array.isArray(raw?.ids) ? raw.ids : [];
+  const pins = sanitize(
+    ids.map((id) => ({
+      id,
+      name: typeof id === 'number' ? nameOf(id) || `Схема ${id}` : '',
+    })),
+  );
+  return { pins, recipesIndex: clampRecipesIndex(raw?.recipesIndex, pins.length) };
 }
 
 /** Закрепления → значение для настроек проекта. */
-export function pinsToSettings({pins, recipesIndex}: PinnedTabs): PinnedSettings {
+export function pinsToSettings({ pins, recipesIndex }: PinnedTabs): PinnedSettings {
   const safe = sanitize(pins);
-  return {v: 1, ids: safe.map(p => p.id), recipesIndex: clampRecipesIndex(recipesIndex, safe.length)};
+  return {
+    v: 1,
+    ids: safe.map((p) => p.id),
+    recipesIndex: clampRecipesIndex(recipesIndex, safe.length),
+  };
 }

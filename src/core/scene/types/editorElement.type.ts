@@ -14,6 +14,15 @@ export type SceneType = {
   project_id?: number;
   backend?: 'rust';
   rustDocument?: SceneDocument;
+  rustVersionKind?: import('@/shared/contracts/rust/VersionKind').VersionKind;
+  rustValidation?: {
+    warning: boolean;
+    issues: (import('@/shared/contracts/rust/FieldError').FieldError & {
+      nodeKey?: string;
+      label?: string;
+    })[];
+  };
+  rustMerge?: import('@/shared/contracts/rust/MergeReport').MergeReport;
 };
 
 // export type Overrides = {
@@ -152,6 +161,14 @@ export type ComponentCreateDto = {
 };
 // Базовый интерфейс для всех элементов на холсте (листья + группы)
 export interface BaseCanvasElement {
+  /** Снимок рисунка и кадров редактируемого компонента для истории холста. */
+  rustInstance?: import('@/shared/contracts/rust/Instance').Instance;
+  rustTemplate?: {
+    ref: import('@/shared/contracts/rust/TemplateRef').TemplateRef;
+    document: import('@/shared/contracts/rust/TemplateDocument').TemplateDocument;
+  };
+  rustDrawing?: import('@/shared/contracts/rust/Component').Component;
+  rustRotation?: number;
   /** Ключи редактируемой фигуры в исходном документе Rust. */
   rustShape?: { component: string; shape: string };
   /** У фигур Rust надпись берётся только из text. */
