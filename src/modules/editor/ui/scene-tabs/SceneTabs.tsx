@@ -102,6 +102,7 @@ interface SceneTabsProps {
    * Можно ли откреплять и перетаскивать вкладки. Закрепления — общая настройка проекта, и
    * меняет её только редактор; монитор показывает те же вкладки только для чтения.
    */
+  rust?: boolean;
   editable?: boolean;
   /** Схема с несохранёнными правками — у её вкладки точка. Монитор не передаёт: там не правят. */
   dirtySceneId?: number | null;
@@ -128,6 +129,7 @@ export function SceneTabs({
   ariaLabel,
   className,
   style,
+  rust = false,
   editable = true,
   dirtySceneId = null,
   overflowMenu = false,
@@ -143,18 +145,18 @@ export function SceneTabs({
 
   // Закреплённые схемы принадлежат проекту: при его смене список другой.
   useEffect(() => {
-    hydratePins();
-  }, [currentProjectId, hydratePins]);
+    hydratePins(rust);
+  }, [currentProjectId, hydratePins, rust]);
 
   // Закрепления общие: коллега мог поменять их, пока вкладка браузера была в фоне — перечитываем
   // при возвращении, чтобы не ждать перезагрузки.
   useEffect(() => {
     const onVisible = () => {
-      if (!document.hidden) hydratePins();
+      if (!document.hidden) hydratePins(rust);
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [hydratePins]);
+  }, [hydratePins, rust]);
 
   /**
    * Ряд вкладок: перетаскиваемые (закреплённые схемы + `extraTab`) в порядке из
@@ -177,9 +179,10 @@ export function SceneTabs({
 
     // Закреплённая схема, которой нет в списке, не показывается: её удалили, а в мониторе — её
     // нет в prod-выпуске. Пока список не пришёл, показываем все (имена — из закрепления).
-    const visiblePins = sceneList.length
-      ? pins.filter((pin) => sceneList.some((s) => s.id === pin.id))
-      : pins;
+    const visiblePins =
+      rust || sceneList.length
+        ? pins.filter((pin) => sceneList.some((s) => s.id === pin.id))
+        : pins;
 
     const list: Tab[] = visiblePins.map((pin) => ({
       key: `scene:${pin.id}`,
@@ -213,7 +216,7 @@ export function SceneTabs({
     }
 
     return list;
-  }, [pins, recipesIndex, scene, sceneList, extraTab, fallbackTab, editable]);
+  }, [pins, recipesIndex, scene, sceneList, extraTab, fallbackTab, editable, rust]);
 
   /** Ключи перетаскиваемых вкладок в текущем порядке — их и сортирует dnd-kit. */
   const sortableTabKeys = useMemo(() => tabs.filter((t) => t.draggable).map((t) => t.key), [tabs]);

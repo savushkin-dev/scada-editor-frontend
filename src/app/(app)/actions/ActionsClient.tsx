@@ -9,6 +9,7 @@ import { PageHeader } from '@/shared/ui/page/PageHeader';
 import type { SectionHelp } from '@/shared/ui/page/PageHelp';
 import { Spinner } from '@/shared/ui/Spinner';
 import { journalFilterBar, JournalField, JournalPresets, toLocalInput } from '@/modules/logs';
+import { useSessionUserStore } from '@/core/access';
 import { useEditorStore } from '@/modules/editor';
 import { ACTION_KIND_LABEL, type ActionKind } from '@/modules/monitor';
 import { Input } from '@/shared/ui/field/Input';
@@ -54,6 +55,18 @@ export default function ActionsClient({
   rust: boolean;
   linkedProject?: string;
 }) {
+  const admin = useSessionUserStore((s) => rust && s.admin);
+  return <Journal key={String(admin)} admin={admin} rust={rust} linkedProject={linkedProject} />;
+}
+function Journal({
+  admin,
+  rust,
+  linkedProject,
+}: {
+  admin: boolean;
+  rust: boolean;
+  linkedProject?: string;
+}) {
   const projectList = useEditorStore((s) => s.projectList);
   const loadProjectList = useEditorStore((s) => s.loadProjectList);
   useEffect(() => {
@@ -78,6 +91,7 @@ export default function ActionsClient({
   const { rows, loading, error, clear, applyFilter, more, hasMore, requested } = useActionPages(
     rust,
     openedAt,
+    admin,
   );
   function apply(override?: { from: string; to: string }) {
     applyFilter({
@@ -107,7 +121,7 @@ export default function ActionsClient({
         helpSectionId="actions"
         description={
           rust
-            ? 'Действия в мониторе и записи тегов выбранного проекта'
+            ? 'Действия в мониторе и записи тегов'
             : 'Нажатия операторов в мониторе, управление процедурами и ручные записи тегов'
         }
         alwaysShowTitle
@@ -150,7 +164,7 @@ export default function ActionsClient({
               setProjectId(v ? Number(v) : null);
             }}
             options={[
-              { value: '', label: rust ? 'Выберите проект' : 'Все проекты' },
+              { value: '', label: rust && !admin ? 'Выберите проект' : 'Все проекты' },
               ...projectList.map((p) => ({ value: String(p.id), label: p.name })),
             ]}
           />
@@ -185,7 +199,7 @@ export default function ActionsClient({
           type="submit"
           variant="primary"
           size="sm"
-          disabled={loading || (rust && projectId === null)}
+          disabled={loading || (rust && !admin && projectId === null)}
         >
           {loading ? <Spinner /> : <RefreshCw size={14} />}
           Показать
@@ -203,7 +217,7 @@ export default function ActionsClient({
         <div className="max-w-6xl mx-auto space-y-4">
           {rust && !requested && !error ? (
             <p className="text-center text-sm text-foreground">
-              {projectId === null
+              {projectId === null && !admin
                 ? 'Выберите проект и нажмите «Показать»'
                 : 'Нажмите «Показать», чтобы загрузить журнал'}
             </p>

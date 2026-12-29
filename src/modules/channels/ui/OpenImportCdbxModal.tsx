@@ -1,4 +1,5 @@
 'use client';
+import { rustNameError } from '@/shared/lib/rustNameError';
 
 import React, { useEffect, useState } from 'react';
 import { FileUp, FolderPlus } from 'lucide-react';
@@ -15,7 +16,8 @@ import { DialogBody, DialogFooter, DialogHeader } from '@/shared/ui/dialog/Dialo
 import { pickFile } from '@/shared/lib/pickFile';
 import type { CdbxImportReport } from '@/core/devices';
 import { openImportReportModal } from './OpenImportReportModal';
-import { errorTextFromJson } from '@/core/access';
+import { IMPORT_BODY_LIMIT_BYTES } from '@/shared/contracts/rust/constants';
+import { errorTextFromJson, useSessionUserStore } from '@/core/access';
 import { useDeviceTreeStore } from '@/core/devices';
 
 /** Кнопка выбора файла выглядит как поле. */
@@ -111,8 +113,21 @@ function ImportCdbxContent() {
     }
   };
 
+  const rust = useSessionUserStore((s) => s.rustBackend);
+  // Граница относится ко всему multipart, включая имена и разделители.
+  const bytes = (file?.size ?? 0) + (ioFile?.size ?? 0) + (objectsFile?.size ?? 0);
+  const siteError = rust ? rustNameError(site) : undefined;
+  const projectError = rust ? rustNameError(project) : undefined;
+  const tooLarge = rust && bytes >= IMPORT_BODY_LIMIT_BYTES;
   const canSubmit =
-    Boolean(file) && !badSegment(site) && !badSegment(project) && !siteTaken && !isLoading;
+    Boolean(file) &&
+    !tooLarge &&
+    !siteError &&
+    !projectError &&
+    !badSegment(site) &&
+    !badSegment(project) &&
+    !siteTaken &&
+    !isLoading;
 
   const handleSubmit = async () => {
     if (!file || !canSubmit) return;
@@ -179,13 +194,19 @@ function ImportCdbxContent() {
             </span>
             {file && (
               <span className="shrink-0 text-xs text-muted-foreground">
-                {(file.size / (1024 * 1024)).toFixed(1)} МБ
+                {(file.size / (1024 * 1024)).toFixed(1)} МиБ
               </span>
             )}
           </button>
+          {tooLarge && (
+            <p role="alert" className="text-sm text-destructive">
+              Файлы не помещаются в запрос импорта. Общий предел с учётом полей формы —{' '}
+              {IMPORT_BODY_LIMIT_BYTES / (1024 * 1024)} МиБ.
+            </p>
+          )}
         </div>
 
-        <Field label="Площадка">
+        <Field label="Площадка" error={!newSite ? siteError : undefined}>
           <Select
             value={newSite ? NEW_SITE : site}
             onValueChange={(v) => {
@@ -212,7 +233,10 @@ function ImportCdbxContent() {
                 ? 'Будет создана новая площадка. Если площадка уже есть — выберите её в списке выше.'
                 : 'Площадок ещё нет — импорт создаст первую.'
             }
-            error={siteTaken ? 'Такая площадка уже есть — выберите её в списке выше' : undefined}
+            error={
+              siteError ??
+              (siteTaken ? 'Такая площадка уже есть — выберите её в списке выше' : undefined)
+            }
           >
             <Input
               autoFocus
@@ -223,7 +247,7 @@ function ImportCdbxContent() {
           </Field>
         )}
 
-        <Field label="Имя базы каналов">
+        <Field label="Имя базы каналов" error={projectError}>
           <Input
             value={project}
             onChange={(e) => setProject(e.target.value)}
