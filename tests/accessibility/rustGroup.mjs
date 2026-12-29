@@ -71,4 +71,30 @@ export async function verifyGroup(page, stage) {
   await page.keyboard.press('Escape');
   await exit.waitFor({ state: 'hidden' });
   await enter.waitFor();
+  await button('Создать компонент').click();
+  const picker = panel.getByRole('button', { name: /^Фигура рисунка:/ });
+  const highlight = page.locator('[data-highlight="drawing"]');
+  const choosePart = async (i) => {
+    await picker.click();
+    await page.locator('[data-picker-option]').nth(i).click();
+    await highlight.waitFor({ state: 'attached' });
+    return highlight.evaluate((el) => el.getScreenCTM().e);
+  };
+  const first = await choosePart(0);
+  const second = await choosePart(1);
+  assert.notEqual(first, second);
+  assert.equal(
+    await page.locator('[data-highlight="selected"][data-rust-contour="group"]').count(),
+    1,
+  );
+  if (process.env.SCADA_DRAWING_SCREENSHOT) {
+    await picker.scrollIntoViewIfNeeded();
+    await page.mouse.move(10, 10);
+    await page.screenshot({ path: process.env.SCADA_DRAWING_SCREENSHOT, animations: 'disabled' });
+  }
+  await panel.getByRole('tab', { name: 'Состояния', exact: true }).click();
+  await highlight.waitFor({ state: 'detached' });
+  await page.keyboard.press('Control+z');
+  await stage.click({ position: { x: 395, y: 330 } });
+  await enter.waitFor();
 }

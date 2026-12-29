@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from 'react';
-import type { DiagramElement } from '@/core/scene';
+import { useDrawingFocus } from '../../model/rustDrawingFocus';
+import { useEffect, useState, type ReactNode } from 'react';
+import { getElementIndex, getRenderedElement, type DiagramElement } from '@/core/scene';
 import type { Component } from '@/shared/contracts/rust/Component';
 import { Field } from '@/shared/ui/field/Field';
 import { NumberInput } from '@/shared/ui/field/NumberInput';
@@ -16,8 +17,19 @@ import { RustFrames } from './RustFrames';
 import { RustMenuSettings } from './RustMenuSettings';
 import { RustNodeProperties } from './RustNodeProperties';
 
+function hiddenInFrame(elements: DiagramElement[], element: DiagramElement) {
+  const { byKey } = getElementIndex(elements);
+  let current: DiagramElement | undefined = element;
+  while (current) {
+    if (getRenderedElement(current).visible === false) return true;
+    current = current.parentKey ? byKey[current.parentKey] : undefined;
+  }
+  return false;
+}
+
 function DrawingFields({ component, id }: { component: Component; id: string }) {
-  const [chosen, select] = useState<string>();
+  const [choice, select] = useState<{ key: string }>();
+  const chosen = choice?.key;
   const elements = useEditorStore(previewElements);
   const visual = elements.find((e) => e.key === id)?.rustDrawing ?? component;
   const shapes = visual.drawing.filter((s) => s.kind !== 'group');
@@ -27,6 +39,12 @@ function DrawingFields({ component, id }: { component: Component; id: string }) 
     elements.find(
       (e) => e.rustShape?.component === component.key && e.rustShape.shape === shape.key,
     );
+  const focused = chosen && chosen === shape?.key ? element?.key : undefined;
+  useEffect(() => {
+    if (!focused) return;
+    useDrawingFocus.setState({ key: focused });
+    return () => useDrawingFocus.setState(null);
+  }, [focused, choice]);
   if (!element || !shape)
     return <p className="text-xs text-muted-foreground">В рисунке компонента пока нет фигур.</p>;
   const frame = visual.frames.find((f) => f.key === visual.initialFrame);
@@ -42,12 +60,17 @@ function DrawingFields({ component, id }: { component: Component; id: string }) 
             label: i + 1 + ' · ' + (s.name || s.kind),
           }))}
           value={shape.key}
-          onValueChange={select}
+          onValueChange={(key) => select({ key })}
         />
       </Field>
       <p className="text-xs text-muted-foreground">
         {frame ? 'Просмотр кадра «' + frame.name + '»' : 'Базовый рисунок'}
       </p>
+      {focused && hiddenInFrame(elements, element) && (
+        <p role="status" className="text-xs text-warning">
+          Фигура скрыта в текущем кадре.
+        </p>
+      )}
       <RustAppearance
         key={element.key}
         component={visual}
@@ -119,7 +142,7 @@ export function RustComponentPanel({
               </label>
               <RustNodeProperties node={node} section="placement" />
               <RustMenuSettings {...tools} />
-              <DrawingFields component={component} id={node.key} />
+              <DrawingFields key={node.key} component={component} id={node.key} />
             </>
           )}
           {tab === 'states' && (

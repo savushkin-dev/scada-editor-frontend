@@ -1,4 +1,5 @@
 import { useRustMenu } from './useRustMenu';
+import { RustDrawingHighlight } from './RustDrawingHighlight';
 import { RustContour } from './RustContour';
 import { enterRustGroup, leaveRustGroup } from '../../../model/rustGroup';
 import { useEffect, useMemo, useState, type MouseEvent, type PointerEvent } from 'react';
@@ -245,6 +246,9 @@ export function useRustPointer(enabled: boolean) {
               transform={`translate(${x + box.x * zoom} ${y + box.y * zoom}) rotate(${box.rotation})`}
             >
               <RustContour item={item} box={box} zoom={zoom} />
+              {item.view.rustDrawing && selected.length === 1 && (
+                <RustDrawingHighlight item={item} zoom={zoom} />
+              )}
               {selected.length === 1 && (
                 <>
                   <circle cx={w / 2} cy={-26} r={5} className="fill-card" />

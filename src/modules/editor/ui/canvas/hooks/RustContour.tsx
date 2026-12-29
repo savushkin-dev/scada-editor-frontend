@@ -59,12 +59,14 @@ function outline(el: LeafElement) {
 // Единый силуэт для всех видимых частей. Маска убирает линии внутри
 // пересекающихся фигур, два штриха дают контраст на светлом и тёмном фоне.
 export function RustContour({
+  drawing = false,
   hover = false,
   parent = false,
   item,
   box,
   zoom,
 }: {
+  drawing?: boolean;
   hover?: boolean;
   parent?: boolean;
   item: HandleBox;
@@ -106,7 +108,7 @@ export function RustContour({
   return (
     <g
       data-rust-contour={root.type}
-      data-highlight={parent ? 'parent' : hover ? 'hover' : 'selected'}
+      data-highlight={drawing ? 'drawing' : parent ? 'parent' : hover ? 'hover' : 'selected'}
       opacity={hover ? 0.48 : 1}
       strokeLinejoin="round"
       strokeLinecap={parent ? 'butt' : 'round'}
@@ -130,6 +132,7 @@ export function RustContour({
           <use href={'#' + id} fill="black" stroke="none" />
         </mask>
       </defs>
+      {drawing && <use href={'#' + id} fill="currentColor" fillOpacity={0.2} stroke="none" />}
       <g mask={'url(#' + id + '-edge)'} strokeDasharray={parent ? '8 5' : undefined}>
         <use
           href={'#' + id}
