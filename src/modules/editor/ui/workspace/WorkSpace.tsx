@@ -22,7 +22,8 @@ const EDITOR_TAB = { key: 'editor', label: 'Редактор' } as const;
 
 export function WorkSpace({ rust = false }: { rust?: boolean }) {
   // Закрепления — настройка проекта: без права правки вкладки только видны.
-  const canWrite = useCurrentProjectGrant().edit && !rust;
+  const preview = useEditorStore((s) => !!s.versionPreview);
+  const canWrite = useCurrentProjectGrant().edit && !(rust && preview);
   const layout = usePersistedLayout();
   const {
     leftWidth,
@@ -102,6 +103,7 @@ export function WorkSpace({ rust = false }: { rust?: boolean }) {
             fallbackTab={EDITOR_TAB}
             contentId="workspace-tab-content"
             ariaLabel="Разделы редактора"
+            rust={rust}
             editable={canWrite}
             dirtySceneId={dirtySceneId}
             overflowMenu

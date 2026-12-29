@@ -46,8 +46,18 @@ describe('списки проектов и схем редактора', () => {
 
     const normalized = normalizeProjectList(result.data);
     expect(normalized).toEqual([
-      { id: 7, name: 'Мойка', access: { view: true, operate: false, edit: true, level: 1 } },
-      { id: 9, name: 'Операции', access: { view: false, operate: true, edit: false, level: 6 } },
+      {
+        id: 7,
+        name: 'Мойка',
+        image: { pinnedScenes: [70] },
+        access: { view: true, operate: false, edit: true, level: 1 },
+      },
+      {
+        id: 9,
+        name: 'Операции',
+        image: {},
+        access: { view: false, operate: true, edit: false, level: 6 },
+      },
     ]);
     const operatorGrant = grantOf(normalized[1], false);
     expect(canOpenInEditor(operatorGrant)).toBe(false);

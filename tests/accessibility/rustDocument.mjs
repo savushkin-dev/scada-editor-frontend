@@ -21,10 +21,23 @@ export async function verifyRustDocument(browser, freePort, waitForServer) {
   const origin = 'http://' + host + ':' + port;
   const sceneWrites = [];
   let scene, savedView, savedRoot, template;
+  let image = { other: { unit: 'bar' }, pinnedScenes: [] };
+  const imageWrites = [];
   let failureReads = 0;
 
   const mock = createServer(async (q, s) => {
     s.setHeader('content-type', 'application/json');
+    if (q.url === '/api/v1/editor/projects/27/image' && q.method === 'PUT') {
+      let body = '';
+      for await (const chunk of q) body += chunk;
+      imageWrites.push(JSON.parse(body));
+      if (imageWrites.length === 2) {
+        s.statusCode = 403;
+        return s.end('{}');
+      }
+      image = imageWrites.at(-1).image;
+      return s.end(JSON.stringify({ image }));
+    }
     if (q.url === '/api/v1/runtime/projects/27/script-failures')
       return s.end(JSON.stringify(failureFixture(savedRoot, ++failureReads)));
     if (q.url.startsWith('/api/v1/editor/templates') && q.method === 'POST') {
@@ -124,6 +137,7 @@ export async function verifyRustDocument(browser, freePort, waitForServer) {
         if (route.request().url().endsWith('/ws-ticket'))
           return route.fulfill({ json: { ticket: 'fixture' } });
         const url = new URL(route.request().url()).pathname.replace(/\/$/, '');
+        if (url.endsWith('/image')) return route.continue();
         if (url.endsWith('/script-failures')) return route.continue();
         if (url.endsWith('/rust/templates')) return route.continue();
         if (url.endsWith('/scene') || url.endsWith('/scene/12')) return route.continue();
@@ -156,7 +170,7 @@ export async function verifyRustDocument(browser, freePort, waitForServer) {
           });
         }
         const json = url.endsWith('/projects')
-          ? { items: [project] }
+          ? { items: [{ ...project, image }] }
           : url.endsWith('/branches')
             ? ['BR1.P1', 'BR1.P2']
             : url.endsWith('/me')
@@ -245,6 +259,25 @@ export async function verifyRustDocument(browser, freePort, waitForServer) {
         assert.equal(w.document.internalTags[0].storage.formula, 'return 42');
       }
       await verifyEditorLayout(page);
+      await page.getByLabel('Схема: Линия розлива', { exact: true }).click();
+      const pin = btn('Закрепить схему «Линия розлива»');
+      const unpin = btn('Открепить схему «Линия розлива»');
+      const savePin = async (button, status) => {
+        const response = page.waitForResponse((r) => r.url().endsWith('/27/image'));
+        await button.click();
+        assert.equal((await response).status(), status);
+      };
+      await savePin(pin, 200);
+      assert.deepEqual(imageWrites[0], { image: { other: { unit: 'bar' }, pinnedScenes: [12] } });
+      await unpin.waitFor();
+      if (process.env.SCADA_PINS_SCREENSHOT)
+        await page.screenshot({ path: process.env.SCADA_PINS_SCREENSHOT });
+      await savePin(unpin, 403);
+      await page.getByText('Нет права менять закрепления проекта').first().waitFor();
+      await savePin(unpin, 200);
+      await pin.waitFor();
+      assert.deepEqual(imageWrites[2], { image: { other: { unit: 'bar' }, pinnedScenes: [] } });
+      await page.keyboard.press('Escape');
       assert.equal(sceneWrites.length, 2);
       const expected = structuredClone(sceneWrites[0].document);
       expected.root.drawing[0].name = 'Импортированная фигура';

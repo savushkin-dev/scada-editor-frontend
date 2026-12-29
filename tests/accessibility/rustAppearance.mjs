@@ -37,6 +37,13 @@ export async function verifyAppearance(page, stage) {
     await panel.getByRole('combobox', { name, exact: true }).click();
     await page.getByRole('option', { name: value, exact: true }).click();
   };
+  await create('Прогресс-бар', 705, 300);
+  await field('Минимум', -20);
+  await field('Максимум', 180);
+  await field('Заголовок', 'Давление');
+  assert.equal(await panel.getByLabel('Минимум', { exact: true }).inputValue(), '-20');
+  assert.equal(await panel.getByLabel('Максимум', { exact: true }).inputValue(), '180');
+  await page.getByRole('button', { name: 'Удалить (Delete)', exact: true }).click();
   await create('Линия', 705, 300);
   const contour = page.locator('[data-rust-contour="line"]');
   await contour.waitFor({ state: 'attached' });

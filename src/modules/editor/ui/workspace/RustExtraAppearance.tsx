@@ -71,12 +71,10 @@ export function RustExtraAppearance(fields: AppearanceFields & { kind: ShapeKind
       {['slider', 'gauge', 'progressBar'].includes(kind) && (
         <>
           {!p.source && numeric('value', 'Значение', 0)}
-          {kind !== 'progressBar' && (
-            <div className="grid grid-cols-2 gap-2">
-              {numeric('min', 'Минимум', 0)}
-              {numeric('max', 'Максимум', 100)}
-            </div>
-          )}
+          <div className="grid grid-cols-2 gap-2">
+            {numeric('min', 'Минимум', 0)}
+            {numeric('max', 'Максимум', 100)}
+          </div>
         </>
       )}
       {kind === 'gauge' && (

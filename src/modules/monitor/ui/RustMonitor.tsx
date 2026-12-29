@@ -23,14 +23,17 @@ import { monitorProjects, monitorScene, monitorScenes } from '../api/rustMonitor
 import { connectMonitor, type ConnectionState, type Feed } from '../model/rustMonitorConnection';
 import { useRustNavigation } from './useRustNavigation';
 import { useRustBindings } from './useRustBindings';
+import { RustPinnedScenes } from './RustPinnedScenes';
 import { RustMonitorCanvas } from './RustMonitorCanvas';
 import { describeTags, RustTagPanel } from './RustTagPanel';
 
 function Release({
+  image,
   project,
   feed,
   select,
 }: {
+  image?: Record<string, unknown>;
   project: number;
   feed: Feed;
   select: (id: string, paths?: string[]) => void;
@@ -105,6 +108,7 @@ function Release({
         <Badge>prod №{release}</Badge>
         {controls}
       </div>
+      <RustPinnedScenes image={image} scenes={list.data} active={id} navigate={navigate} />
       {warning && (
         <Banner
           layout="bar"
@@ -137,10 +141,12 @@ function Release({
 }
 
 function LiveProject({
+  image,
   project,
   wsOrigin,
   level,
 }: {
+  image?: Record<string, unknown>;
   project: number;
   wsOrigin: string;
   level: number;
@@ -209,6 +215,7 @@ function LiveProject({
           <Release
             key={attempt + '-' + state.feed.generation}
             project={project}
+            image={image}
             feed={state.feed}
             select={select}
           />
@@ -281,7 +288,13 @@ export function RustMonitor({ wsOrigin }: { wsOrigin: string }) {
       ) : projects.isPending ? (
         <Spinner label="Загрузка проектов…" />
       ) : project ? (
-        <LiveProject level={level} key={project.id} project={project.id} wsOrigin={wsOrigin} />
+        <LiveProject
+          image={project.image}
+          level={level}
+          key={project.id}
+          project={project.id}
+          wsOrigin={wsOrigin}
+        />
       ) : (
         <EmptyState title={items.length ? 'Выберите проект' : 'Нет доступных проектов'} />
       )}

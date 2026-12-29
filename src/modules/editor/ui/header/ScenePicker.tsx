@@ -34,11 +34,15 @@ export function ScenePicker({
   );
   const canWrite = useCurrentProjectGrant().edit;
   // Подписка, а не getState(): иконка скрепки обязана переключаться сразу по клику.
+  const preview = useEditorStore((s) => !!s.versionPreview);
+  const busy = usePinnedScenesStore((s) => s.busy || (s.rustProject !== undefined && preview));
   const pins = usePinnedScenesStore((s) => s.pins);
   const togglePin = usePinnedScenesStore((s) => s.togglePin);
   const unpin = usePinnedScenesStore((s) => s.unpin);
   // Закрепления общие для проекта, если бэкенд их хранит; иначе — только в этом браузере.
-  const forAll = usePinnedScenesStore((s) => s.supported) ? ' для всех пользователей проекта' : '';
+  const forAll = usePinnedScenesStore((s) => s.supported || s.rustProject !== undefined)
+    ? ' для всех пользователей проекта'
+    : '';
 
   const remove = async (item: { id: number; name: string }) => {
     onOpenChange(false);
@@ -82,6 +86,7 @@ export function ScenePicker({
               <>
                 <IconButton
                   icon={Pin}
+                  disabled={busy}
                   size="xs"
                   pressed={pinned}
                   title={pinned ? `Открепить схему${forAll}` : `Закрепить схему${forAll}`}
