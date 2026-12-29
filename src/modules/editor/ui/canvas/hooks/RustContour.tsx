@@ -60,11 +60,13 @@ function outline(el: LeafElement) {
 // пересекающихся фигур, два штриха дают контраст на светлом и тёмном фоне.
 export function RustContour({
   hover = false,
+  parent = false,
   item,
   box,
   zoom,
 }: {
   hover?: boolean;
+  parent?: boolean;
   item: HandleBox;
   box: Box;
   zoom: number;
@@ -104,10 +106,10 @@ export function RustContour({
   return (
     <g
       data-rust-contour={root.type}
-      data-highlight={hover ? 'hover' : 'selected'}
+      data-highlight={parent ? 'parent' : hover ? 'hover' : 'selected'}
       opacity={hover ? 0.48 : 1}
       strokeLinejoin="round"
-      strokeLinecap="round"
+      strokeLinecap={parent ? 'butt' : 'round'}
     >
       <defs>
         <g
@@ -128,9 +130,13 @@ export function RustContour({
           <use href={'#' + id} fill="black" stroke="none" />
         </mask>
       </defs>
-      <g mask={'url(#' + id + '-edge)'}>
-        <use href={'#' + id} strokeWidth={hover ? 3 : 7} className="stroke-background" />
-        <use href={'#' + id} strokeWidth={hover ? 1.6 : 4} />
+      <g mask={'url(#' + id + '-edge)'} strokeDasharray={parent ? '8 5' : undefined}>
+        <use
+          href={'#' + id}
+          strokeWidth={parent ? 10 : hover ? 3 : 7}
+          className="stroke-background"
+        />
+        <use href={'#' + id} strokeWidth={parent ? 8 : hover ? 1.6 : 4} />
       </g>
     </g>
   );

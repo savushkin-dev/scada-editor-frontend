@@ -10,7 +10,6 @@ import Modal from '@/shared/ui/dialog/Modal';
 import { Field } from '@/shared/ui/field/Field';
 import { Input } from '@/shared/ui/field/Input';
 import { GroupField } from '../project/RustTemplateGroupDialog';
-import { useRustLibraryAccess } from '../project/useRustLibraryAccess';
 import { createRustTemplate, rustTemplateListKey } from '../../api/rustTemplates';
 import { rustComponentList } from '../../api/rustComponentList';
 import { groupError, templateGroups } from '../../lib/rustTemplateGroups';
@@ -20,7 +19,7 @@ import { convertRustSelection } from '../../model/rustNodes';
 import { useEditorStore } from '../../model/editorStore';
 import { canEditRustDraft } from '../../model/rustEditAccess';
 
-function SaveToPalette({
+export function SaveToPalette({
   node,
   close,
   disabled,
@@ -119,9 +118,7 @@ export function RustGroupControls({ disabled }: { disabled: boolean }) {
     s.selectedIds.length === 1
       ? s.elements.find(
           (e) =>
-            e.key === s.selectedIds[0] &&
-            e.type === 'group' &&
-            (e.rustDrawing || (e.rustShape && e.children.length)),
+            e.key === s.selectedIds[0] && e.type === 'group' && e.rustShape && e.children.length,
         )
       : undefined,
   );
@@ -145,21 +142,13 @@ export function RustGroupControls({ disabled }: { disabled: boolean }) {
           disabled={disabled}
           onClick={() => enterRustGroup(group.key)}
         >
-          {group.rustDrawing ? 'Войти в компонент' : 'Войти в группу'}
+          Войти в группу
         </Button>
       )}
     </div>
   );
 }
-export function RustComponentActions({
-  node,
-  disabled,
-}: {
-  node?: DiagramElement;
-  disabled: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const access = useRustLibraryAccess();
+export function RustComponentActions({ disabled }: { disabled: boolean }) {
   const shapes = useEditorStore((s) => {
     if (s.activeGroupKey && s.elements.some((e) => e.key === s.activeGroupKey && e.rustShape))
       return false;
@@ -179,25 +168,5 @@ export function RustComponentActions({
         Создать компонент
       </Button>
     );
-  if (!node?.rustDrawing) return null;
-  return (
-    <div className="space-y-2">
-      {access?.canWrite && (
-        <>
-          <Button className="w-full" size="sm" disabled={disabled} onClick={() => setOpen(true)}>
-            Сохранить в палитру
-          </Button>
-          {open && <SaveToPalette node={node} disabled={disabled} close={() => setOpen(false)} />}
-        </>
-      )}
-      <Button
-        className="w-full"
-        size="sm"
-        disabled={disabled}
-        onClick={() => convertRustSelection('unpack')}
-      >
-        Разобрать компонент
-      </Button>
-    </div>
-  );
+  return null;
 }

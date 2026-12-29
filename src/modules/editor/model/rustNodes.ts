@@ -14,6 +14,8 @@ import type { TemplateRef } from '@/shared/contracts/rust/TemplateRef';
 import { createUuid } from '@/shared/lib/createUuid';
 import { turn } from '../lib/rustGeometry';
 import {
+  payload,
+  insertNodeCopy,
   placementFrame,
   changeNode,
   findParent,
@@ -98,6 +100,33 @@ export function editRustLayer(action: LayerAction) {
     toast.error(error instanceof Error ? error.message : 'Не удалось изменить слой.');
     return false;
   }
+}
+
+export function copyRustNode(id: string) {
+  const { elements } = editorStore().getState();
+  const el = elements.find((e) => e.key === id);
+  const parent = elements.find((e) => e.key === el?.parentKey)?.rustDrawing;
+  const key = (el?.rustInstance ?? el?.rustDrawing)?.key;
+  const source =
+    parent &&
+    findParent(treeRoot(elements), parent.key).children.find((n) => payload(n).key === key);
+  if (!source || !parent) throw Error('Выберите вложенный компонент.');
+  return {
+    parent: parent.key,
+    node: structuredClone(source),
+    templates: loadedTemplates(elements),
+  };
+}
+
+export function pasteRustNode(
+  scene: SceneType,
+  copy: ReturnType<typeof copyRustNode>,
+  offset: number,
+) {
+  const { root, templates, commit } = snapshot(scene);
+  const parent = findParent(root, copy.parent);
+  for (const [key, doc] of copy.templates) if (!templates.has(key)) templates.set(key, doc);
+  return commit(insertNodeCopy(parent, copy.node, offset));
 }
 
 export function editRustNode(id: string, change: NodeChange) {

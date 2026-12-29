@@ -89,6 +89,27 @@ async function open() {
   store.temporal.getState().clear();
   return entry;
 }
+it('Ctrl+C хранит снимок компонента с дочерними узлами после удаления оригинала', async () => {
+  const { scene } = await open();
+  await placeRustNode(scene, 'component', { x: 40, y: 80 });
+  const id = selected();
+  await placeRustNode(scene, 'component', { x: 60, y: 90 }, id);
+  const child = selected();
+  await placeRustShape(scene, 'rectangle', 90, 110, child);
+  expect(act('copy', [id])).toBe(true);
+  expect(act('delete', [id])).toBe(true);
+  expect(act('paste')).toBe(true);
+  expect(selected()).not.toBe(id);
+  expect(act('paste')).toBe(true);
+  const copies = treeRoot(current()).children;
+  expect(copies).toHaveLength(2);
+  expect(copies[0]).toMatchObject({
+    component: { children: [{ component: { drawing: [{ kind: 'rectangle' }] } }] },
+  });
+  validateTree(treeRoot(current()));
+  expect(act('undo')).toBe(true);
+  expect(treeRoot(current()).children).toHaveLength(1);
+});
 const current = () => store.getState().elements;
 const selected = () => store.getState().selectedIds[0];
 afterEach(() => {
@@ -185,6 +206,26 @@ it('выбирает целое поддерево, входит по одном
   expect(act('undo')).toBe(true);
   expect(treeRoot(current())).toEqual(treeRoot(before));
 });
+it('вставляет экземпляр с исходной версией и параметрами после удаления', async () => {
+  const { scene } = await open();
+  const get = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ version: { versionNo: 3 }, document: template }));
+  vi.stubGlobal('fetch', get);
+  expect(await placeRustNode(scene, ref, { x: 20, y: 20 })).toBe(true);
+  const first = selected();
+  expect(editRustNode(first, { args: [{ param: 'rate', value: 0 }] })).toBe(true);
+  expect(act('copy')).toBe(true);
+  expect(act('delete')).toBe(true);
+  expect(act('paste')).toBe(true);
+  expect(selected()).not.toBe(first);
+  expect(treeRoot(current()).children[0]).toMatchObject({
+    instance: { template: ref, args: [{ param: 'rate', value: 0 }] },
+  });
+  expect(current().some((e) => e.type === 'text' && 'text' in e && e.text === '0')).toBe(true);
+  expect(get).toHaveBeenCalledTimes(1);
+});
+
 it('изолирует параметры экземпляров, не разворачивает шаблон в PUT', async () => {
   const { scene, elements } = await open();
   const get = vi

@@ -7,14 +7,35 @@ export async function verifyGroup(page, stage) {
   const field = (name) => panel.getByLabel(name, { exact: true });
   await page.getByText('Прямоугольник', { exact: true }).first().click();
   await stage.click({ position: { x: 310, y: 300 } });
-  await page.keyboard.press('Control+a');
+  await stage.click({ position: { x: 550, y: 326 }, modifiers: ['Shift'] });
   await page.getByText('Выбрано фигур — 2').waitFor();
-  await page.keyboard.press('Control+g');
+  const toolbar = page.locator('[data-canvas-overlay="top"]');
+  const group = toolbar.getByRole('button', { name: 'Сгруппировать (Ctrl+G)', exact: true });
+  await group.click();
+  await enter.waitFor();
+  await toolbar
+    .getByRole('button', { name: 'Разгруппировать (Ctrl+Shift+G)', exact: true })
+    .click();
+  await page.getByText('Выбрано фигур — 2').waitFor();
+  await group.click();
   await enter.waitFor();
   const position = { x: 355, y: 330 };
   await stage.dblclick({ position });
   await exit.waitFor();
+  await toolbar
+    .getByRole('button', { name: 'Разгруппировать (Ctrl+Shift+G)', exact: true })
+    .click();
+  await page.getByText('Выбрано фигур — 2').waitFor();
+  await group.click();
+  await stage.dblclick({ position });
+  await exit.waitFor();
   await stage.click({ position });
+  await page.locator('[data-highlight="parent"]').waitFor({ state: 'attached' });
+  await page.locator('[data-highlight="selected"]').waitFor({ state: 'attached' });
+  if (process.env.SCADA_GROUP_SCREENSHOT) {
+    await page.getByText('Шаблон добавлен в палитру').first().waitFor({ state: 'hidden' });
+    await page.screenshot({ path: process.env.SCADA_GROUP_SCREENSHOT, animations: 'disabled' });
+  }
   const x = Number(await field('X').inputValue());
   const w = Number(await field('Ширина').inputValue());
   const drag = async (p, dx, dy) => {

@@ -386,7 +386,10 @@ async function verifyEditorLayout(page) {
   await button('Вид монитора задан').click();
   await button('Вид монитора').click();
   const file = await exportSceneFile(page);
-  await button('Сохранить (есть изменения)').click();
+  await page
+    .locator('[data-canvas-overlay="top"]')
+    .getByRole('button', { name: 'Сохранить (есть изменения)', exact: true })
+    .click();
   await button('Сохранить — изменений нет').waitFor();
   await importSceneFile(page, file);
   await chooseFrame(page, 'Кадр корня', 'Базовый рисунок');

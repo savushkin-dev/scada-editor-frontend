@@ -20,7 +20,6 @@ import { useEditorStore } from '../../model/editorStore';
 import { runRustAction } from '../../model/rustCanvas';
 import { measuredBox, type Box } from '../../lib/rustGeometry';
 const fields = { x: 'X', y: 'Y', w: 'Ширина', h: 'Высота', rotation: 'Поворот, °' } as const;
-import { SaveButton } from '../tools-panel/SaveButton';
 
 function CoordinateInput({
   shapeKey,
@@ -95,11 +94,6 @@ export function RustDraftProperties() {
     useDocumentNotice('scene', scene?.backend === 'rust' && draft ? scene.id : undefined, null)
       ?.type === 'gone';
 
-  const promote = useEditorStore(
-    (state) =>
-      !state.isDirty && !state.versionPreview && state.scene?.rustVersionKind === 'autosave',
-  );
-  const save = useEditorStore((state) => state.exportScene);
   const canEdit = useCurrentProjectGrant().edit;
   const root = elements.find((e) => e.rustDrawing);
   const items = useMemo(
@@ -139,25 +133,13 @@ export function RustDraftProperties() {
         <p className="text-sm font-medium">
           {canEdit ? (node ? 'Свойства компонента' : 'Свойства фигуры') : 'Только просмотр'}
         </p>
-        {canEdit && !promote && <SaveButton canSave={!gone} />}
       </div>
-      {canEdit && promote && (
-        <Button size="sm" disabled={isSaving || gone} onClick={() => void save()}>
-          Сохранить ручную версию
-        </Button>
-      )}
       <SceneIssues />
       <MergeSummary />
       {canEdit && (
         <>
           {draft && <RustGroupControls disabled={isSaving || gone} />}
-          {draft && count > 0 && (
-            <RustComponentActions
-              key={'actions:' + node?.key}
-              disabled={isSaving || gone}
-              node={node}
-            />
-          )}
+          {draft && count > 0 && <RustComponentActions disabled={isSaving || gone} />}
           <PickerSelect
             aria-label="Фигура"
             className="w-full"

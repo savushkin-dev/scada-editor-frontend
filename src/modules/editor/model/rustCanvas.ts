@@ -9,14 +9,27 @@ import {
   pasteDrawing,
   type DrawingAction,
 } from '../lib/rustDrawingActions';
-import { editRustNode } from './rustNodes';
+import { copyRustNode, pasteRustNode, editRustNode } from './rustNodes';
+import type { EditorState } from './editorStore';
 import { editorStore } from './editorStoreRef';
 import { canEditRustDraft } from './rustEditAccess';
 
 export type RustAction = FlipAxis | DrawingAction | 'copy' | 'paste' | 'undo' | 'redo';
 let clipboard:
-  | { scene: number; project: number; data: ReturnType<typeof copyDrawing>; offset: number }
+  | {
+      scene: number;
+      project: number;
+      data: ReturnType<typeof copyDrawing> | ReturnType<typeof copyRustNode>;
+      offset: number;
+    }
   | undefined;
+
+export function rustUngroupTarget(state: EditorState) {
+  const { elements, selectedIds, activeGroupKey } = state;
+  const group = (key: string | null) =>
+    key ? elements.find((e) => e.key === key && e.rustShape && e.type === 'group') : undefined;
+  return (selectedIds.length === 1 && group(selectedIds[0])) || group(activeGroupKey);
+}
 
 export function runRustAction(action: RustAction, ids?: string[]) {
   const store = editorStore();
@@ -30,16 +43,26 @@ export function runRustAction(action: RustAction, ids?: string[]) {
     return true;
   }
   try {
-    const wanted = new Set(ids ?? selectedIds);
+    const target = action === 'ungroup' && !ids ? rustUngroupTarget(store.getState()) : undefined;
+    const wanted = new Set(target ? [target.key] : (ids ?? selectedIds));
     const node =
       wanted.size === 1 &&
       elements.find((e) => wanted.has(e.key) && (e.rustDrawing || e.rustInstance));
     if (node && action !== 'paste') {
+      if (action === 'copy') {
+        clipboard = {
+          scene: scene.id,
+          project: currentProject.id,
+          data: copyRustNode(node.key),
+          offset: 20,
+        };
+        return true;
+      }
       if (typeof action === 'object') return editRustNode(node.key, { place: action });
       if (action === 'delete' || action === 'duplicate') return editRustNode(node.key, action);
       if (action === 'flipX' || action === 'flipY')
         throw Error('Для отражения выберите фигуры рисунка.');
-      throw new Error('Для копии компонента используйте Ctrl+D.');
+      throw new Error('Для группировки выберите фигуры одного уровня.');
     }
     const refs = elements.filter((e) => wanted.has(e.key) && e.rustShape).map((e) => e.rustShape!);
     if (
@@ -47,7 +70,13 @@ export function runRustAction(action: RustAction, ids?: string[]) {
       (!clipboard || clipboard.scene !== scene.id || clipboard.project !== currentProject.id)
     )
       throw new Error('Сначала скопируйте фигуры в этой схеме.');
-    const owner = action === 'paste' ? clipboard?.data.component : refs[0]?.component;
+    const pasted = action === 'paste' ? clipboard?.data : undefined;
+    if (pasted && 'node' in pasted) {
+      const ok = pasteRustNode(scene, pasted, clipboard!.offset);
+      if (ok) clipboard!.offset += 20;
+      return ok;
+    }
+    const owner = pasted?.component ?? refs[0]?.component;
     const parent = elements.find((e) => e.rustDrawing && e.rustDrawing.key === owner);
     if (
       !parent?.rustDrawing ||
@@ -101,11 +130,19 @@ export function runRustAction(action: RustAction, ids?: string[]) {
     } else
       selection =
         action === 'paste'
-          ? pasteDrawing(component, clipboard!.data, clipboard!.offset)
+          ? pasteDrawing(component, pasted!, clipboard!.offset)
           : changeDrawing(component, keys, action);
     const next = replaceRustDrawing(elements, parent.key, updated);
     store.setState({
       elements: next,
+      ...(target && target.key === store.getState().activeGroupKey
+        ? {
+            activeGroupKey:
+              target.parentKey === elements.find((e) => e.rustDrawing)?.key
+                ? null
+                : (target.parentKey ?? null),
+          }
+        : {}),
       selectedIds:
         typeof action === 'object'
           ? selectedIds

@@ -79,7 +79,8 @@ export async function verifyAppearance(page, stage) {
   assert.equal(await visible.isChecked(), false);
   await visible.check();
   await verifyNavigation(page, stage, panel);
-  await panel.getByRole('button', { name: 'Разобрать компонент', exact: true }).click();
+  await stage.click({ position: { x: 730, y: 330 }, button: 'right' });
+  await page.getByRole('button', { name: 'Разобрать компонент', exact: true }).click();
   await verifyMenu(page, stage);
   await create('Таблица', 340, 420);
   await field('Строк', 5);
@@ -96,7 +97,7 @@ async function verifyNavigation(page, stage, panel) {
   const button = (name) => panel.getByRole('button', { name, exact: true });
   const point = { position: { x: 730, y: 330 } };
   const outside = { position: { x: 430, y: 160 } };
-  const enter = button('Войти в компонент');
+  const enter = panel.getByRole('tab', { name: 'Состояния', exact: true });
   const exit = button('Выйти из компонента · Esc');
   await stage.click(outside);
   const hover = page.locator('[data-highlight="hover"][data-rust-contour="group"]');
@@ -118,6 +119,11 @@ async function verifyNavigation(page, stage, panel) {
     await page.mouse.up();
     await enter.waitFor();
   };
+  await page.keyboard.press('Control+c');
+  await page.keyboard.press('Control+v');
+  assert.equal(await x(), before + 20);
+  await page.keyboard.press('Delete');
+  await stage.click(point);
   await drag(730, 690);
   assert.equal(await x(), before - 40);
   await drag(690, 730);
@@ -136,7 +142,8 @@ async function verifyNavigation(page, stage, panel) {
   await page.keyboard.press('Escape');
   await enter.waitFor();
   await exit.waitFor();
-  await button('Разобрать компонент').click();
+  await stage.click({ ...point, button: 'right' });
+  await page.getByRole('button', { name: 'Разобрать компонент', exact: true }).click();
   await button('Создать компонент').waitFor();
   await stage.click(outside);
   await exit.waitFor({ state: 'hidden' });

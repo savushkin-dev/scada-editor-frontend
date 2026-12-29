@@ -71,6 +71,17 @@ function pointerSelection(
   return included ? same : [box];
 }
 
+function useCancelDrag(drag: Drag | null, setDrag: (value: null) => void) {
+  useEffect(() => {
+    if (!drag) return;
+    const cancel = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDrag(null);
+    };
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [drag, setDrag]);
+}
+
 export function useRustPointer(enabled: boolean) {
   const edit = useCurrentProjectGrant().edit;
   const elements = useEditorStore((s) => (enabled ? previewElements(s) : null));
@@ -86,16 +97,9 @@ export function useRustPointer(enabled: boolean) {
   );
   const [drag, setDrag] = useState<Drag | null>(null);
   const [hover, setHover] = useState<HandleBox>();
-  const context = useRustMenu();
+  const context = useRustMenu(enabled && edit);
   useRustKeys(enabled && edit && !context.menu, !!drag);
-  useEffect(() => {
-    if (!drag) return;
-    const cancel = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDrag(null);
-    };
-    window.addEventListener('keydown', cancel);
-    return () => window.removeEventListener('keydown', cancel);
-  }, [drag]);
+  useCancelDrag(drag, setDrag);
   if (!enabled || !edit || busy || !elements || !camera || !ids)
     return { handlers: {}, overlay: null };
   const { zoom, x, y } = camera;
@@ -215,6 +219,13 @@ export function useRustPointer(enabled: boolean) {
       fill="none"
       strokeWidth={1.6}
     >
+      {container && (
+        <g
+          transform={`translate(${x + container.x * zoom} ${y + container.y * zoom}) rotate(${container.rotation})`}
+        >
+          <RustContour item={container} box={container} zoom={zoom} parent />
+        </g>
+      )}
       {hover && !drag && !context.menu && boxes.includes(hover) && !ids.includes(hover.key) && (
         <g
           transform={`translate(${x + hover.x * zoom} ${y + hover.y * zoom}) rotate(${hover.rotation})`}
@@ -228,6 +239,7 @@ export function useRustPointer(enabled: boolean) {
           h = box.h * zoom;
         return (
           <g
+            className={container ? 'text-success' : undefined}
             key={item.key}
             transform={`translate(${x + box.x * zoom} ${y + box.y * zoom}) rotate(${box.rotation})`}
           >

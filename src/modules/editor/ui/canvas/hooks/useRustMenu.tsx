@@ -1,3 +1,7 @@
+import { SaveToPalette } from '../../workspace/RustComponentActions';
+import { useRustLibraryAccess } from '../../project/useRustLibraryAccess';
+import type { DiagramElement } from '@/core/scene';
+import { convertRustSelection } from '../../../model/rustNodes';
 import { useState, type MouseEvent } from 'react';
 import { choiceModal } from '@/shared/ui/dialog/confirmModal';
 import { groupTargets } from '../../../lib/rustLayers';
@@ -8,7 +12,11 @@ import { canEditRustDraft } from '../../../model/rustEditAccess';
 import { CanvasContextMenu } from '../CanvasContextMenu';
 import type { CanvasMenuState } from '../types';
 
-function items(hit: string | undefined, close: () => void): CanvasMenuState['items'] {
+function items(
+  hit: string | undefined,
+  close: () => void,
+  palette?: (node: DiagramElement) => void,
+): CanvasMenuState['items'] {
   const state = useEditorStore.getState();
   const { elements, selectedIds: ids } = state;
   const current = () => {
@@ -73,16 +81,23 @@ function items(hit: string | undefined, close: () => void): CanvasMenuState['ite
         },
         !options.length,
       ),
-      command('Копировать', () => runRustAction('copy', ids)),
     );
   }
+  const node = ids.length === 1 && elements.find((e) => e.key === hit && e.rustDrawing);
+  if (node) {
+    if (palette) menu.push(command('Сохранить в палитру', () => palette(node)));
+    menu.push(command('Разобрать компонент', () => convertRustSelection('unpack')));
+  }
   menu.push(
+    command('Копировать', () => runRustAction('copy', ids)),
     command('Дублировать', () => runRustAction('duplicate', ids)),
     { ...command('Удалить', () => runRustAction('delete', ids)), variant: 'danger' },
   );
   return menu;
 }
-export function useRustMenu() {
+export function useRustMenu(enabled: boolean) {
+  const [node, setNode] = useState<DiagramElement>();
+  const access = useRustLibraryAccess(enabled);
   const [menu, setMenu] = useState<CanvasMenuState | null>(null);
   const close = () => setMenu(null);
   function open(e: MouseEvent<HTMLDivElement>, hit?: string) {
@@ -92,7 +107,19 @@ export function useRustMenu() {
     if (!canEditRustDraft()) return;
     const state = useEditorStore.getState();
     if (hit && !state.selectedIds.includes(hit)) state.selectMultiple([hit]);
-    setMenu({ x: e.clientX, y: e.clientY, items: items(hit, close) });
+    setMenu({
+      x: e.clientX,
+      y: e.clientY,
+      items: items(hit, close, access?.canWrite ? setNode : undefined),
+    });
   }
-  return { open, menu: menu ? <CanvasContextMenu menu={menu} onClose={close} /> : null };
+  return {
+    open,
+    menu:
+      node && access?.canWrite ? (
+        <SaveToPalette node={node} disabled={false} close={() => setNode(undefined)} />
+      ) : menu ? (
+        <CanvasContextMenu menu={menu} onClose={close} />
+      ) : null,
+  };
 }

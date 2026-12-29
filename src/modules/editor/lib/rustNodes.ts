@@ -68,6 +68,21 @@ export type NodeChange =
       parent?: string;
     };
 
+export function insertNodeCopy(parent: Component, current: Node, offset: number) {
+  const copy = structuredClone(current);
+  function rekey(node: Node) {
+    payload(node).key = createUuid();
+    if ('component' in node) node.component.children.forEach(rekey);
+  }
+  rekey(copy);
+  const data = payload(copy);
+  data.place.x += offset;
+  data.place.y += offset;
+  if ('component' in copy) copy.component.name += ' (копия)';
+  parent.children.push(copy);
+  return data.key;
+}
+
 export function changeNode(root: Component, parentKey: string, key: string, change: NodeChange) {
   const parent = findParent(root, parentKey);
   const index = parent.children.findIndex((n) => payload(n).key === key);
@@ -77,20 +92,7 @@ export function changeNode(root: Component, parentKey: string, key: string, chan
     parent.children.splice(index, 1);
     return;
   }
-  if (change === 'duplicate') {
-    const copy = structuredClone(current);
-    function rekey(node: Node) {
-      payload(node).key = createUuid();
-      if ('component' in node) node.component.children.forEach(rekey);
-    }
-    rekey(copy);
-    const data = payload(copy);
-    data.place.x += 20;
-    data.place.y += 20;
-    if ('component' in copy) copy.component.name += ' (копия)';
-    parent.children.push(copy);
-    return data.key;
-  }
+  if (change === 'duplicate') return insertNodeCopy(parent, current, 20);
   const data = payload(current);
   if (change.zIndex !== undefined) {
     if (
