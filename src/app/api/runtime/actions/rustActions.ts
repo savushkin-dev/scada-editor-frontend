@@ -13,7 +13,11 @@ const invalid = (message: string) => NextResponse.json({ message }, { status: 40
 export async function rustActions(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
   const id = sp.get('projectId');
-  if (!id || !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id)))
+  const common = sp.get('scope') === 'common';
+  if (
+    sp.getAll('projectId').length > 1 ||
+    (id === null ? !common : !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id)))
+  )
     return invalid('Выберите проект');
   const from = sp.get('from') ?? '',
     to = sp.get('to') ?? '';
@@ -34,5 +38,10 @@ export async function rustActions(req: NextRequest) {
   }
   const after = sp.get('after');
   if (after !== null) q.set('after', after);
+  // Авторизацию общего журнала выполняет Rust по токену текущей сессии.
+  if (common) {
+    if (id !== null) q.set('projectId', id);
+    return proxyRustRead(req, `/runtime/actions?${q}`);
+  }
   return proxyRustRead(req, `/runtime/projects/${id}/actions?${q}`);
 }

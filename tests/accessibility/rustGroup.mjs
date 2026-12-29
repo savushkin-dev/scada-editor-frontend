@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+export async function verifyGroup(page, stage) {
+  const panel = page.getByRole('complementary', { name: 'Свойства' });
+  const button = (name) => panel.getByRole('button', { name, exact: true });
+  const enter = button('Войти в группу');
+  const exit = button('Выйти из группы · Esc');
+  const field = (name) => panel.getByLabel(name, { exact: true });
+  await page.getByText('Прямоугольник', { exact: true }).first().click();
+  await stage.click({ position: { x: 310, y: 300 } });
+  const coordinate = async () => Number(await field('X').inputValue());
+  const before = await coordinate();
+  await page.keyboard.down('ArrowRight');
+  await page.keyboard.down('ArrowRight');
+  assert.equal(await coordinate(), before);
+  await page.keyboard.up('ArrowRight');
+  assert.equal(await coordinate(), before + 40);
+  await page.keyboard.press('Control+z');
+  assert.equal(await coordinate(), before);
+  await page.keyboard.press('Shift+ArrowLeft');
+  assert.equal(await coordinate(), before - 1);
+  await page.keyboard.press('Control+z');
+  assert.equal(await coordinate(), before);
+  await stage.click({ position: { x: 550, y: 326 }, modifiers: ['Shift'] });
+  await page.getByText('Выбрано фигур — 2').waitFor();
+  const toolbar = page.locator('[data-canvas-overlay="top"]');
+  const group = toolbar.getByRole('button', { name: 'Сгруппировать (Ctrl+G)', exact: true });
+  await group.click();
+  await enter.waitFor();
+  await toolbar
+    .getByRole('button', { name: 'Разгруппировать (Ctrl+Shift+G)', exact: true })
+    .click();
+  await page.getByText('Выбрано фигур — 2').waitFor();
+  await group.click();
+  await enter.waitFor();
+  const position = { x: 355, y: 330 };
+  await stage.dblclick({ position });
+  await exit.waitFor();
+  await toolbar
+    .getByRole('button', { name: 'Разгруппировать (Ctrl+Shift+G)', exact: true })
+    .click();
+  await page.getByText('Выбрано фигур — 2').waitFor();
+  await group.click();
+  await stage.dblclick({ position });
+  await exit.waitFor();
+  await stage.click({ position });
+  await page.locator('[data-highlight="parent"]').waitFor({ state: 'attached' });
+  await page.locator('[data-highlight="selected"]').waitFor({ state: 'attached' });
+  if (process.env.SCADA_GROUP_SCREENSHOT) {
+    await page.getByText('Шаблон добавлен в палитру').first().waitFor({ state: 'hidden' });
+    await page.screenshot({ path: process.env.SCADA_GROUP_SCREENSHOT, animations: 'disabled' });
+  }
+  const x = Number(await field('X').inputValue());
+  const w = Number(await field('Ширина').inputValue());
+  const drag = async (p, dx, dy) => {
+    await page.mouse.move(p.x, p.y);
+    await page.mouse.down();
+    await page.mouse.move(p.x + dx, p.y + dy, { steps: 5 });
+    await page.mouse.up();
+  };
+  const origin = await stage.boundingBox();
+  await drag({ x: origin.x + position.x, y: origin.y + position.y }, 40, 0);
+  assert.ok(Number(await field('X').inputValue()) > x);
+  const handle = await page
+    .locator('svg g > rect[width="10"][height="10"].fill-card')
+    .boundingBox();
+  await drag({ x: handle.x + 5, y: handle.y + 5 }, 20, 0);
+  assert.ok(Number(await field('Ширина').inputValue()) > w);
+  await page.keyboard.press('Control+a');
+  await page.getByText('Выбрано фигур — 2').waitFor();
+  assert.equal(await page.locator('[data-highlight="selected"]').count(), 2);
+  await page.keyboard.press('Escape');
+  await exit.waitFor({ state: 'hidden' });
+  await enter.waitFor();
+}

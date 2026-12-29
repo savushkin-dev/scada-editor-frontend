@@ -5,11 +5,15 @@ export * from './projects';
 export * from './openScene';
 export * from './projectMemory';
 export * from './scenes/sceneCache';
-export { readRustScene } from './scenes/rustScene';
+export { readRustScene, loadTemplate as loadRustTemplate } from './scenes/rustScene';
 export * from './scenes/pinnedScenes';
 export * from './versions/versionsApi';
 export * from './versions/documentComponents';
-export { readSaveConflict } from './versions/saveConflictResponse';
+export {
+  isRustMergeAddress,
+  readRustSaveConflict,
+  readSaveConflict,
+} from './versions/saveConflictResponse';
 export * from './versions/versionContentCache';
 export * from './releases/releasesApi';
 export * from './settings/projectSettingsApi';
@@ -20,3 +24,4 @@ export * from './types/recipe.types';
 export * from './ui/VersionHistoryList';
 
 export { VersionChangeSummary } from './ui/VersionChangeSummary';
+export { RustHistoryDialog } from './ui/RustHistoryDialog';
