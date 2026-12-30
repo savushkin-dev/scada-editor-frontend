@@ -145,12 +145,14 @@ async function verifyNavigation(page, stage, panel) {
     await enter.waitFor();
   };
   await page.keyboard.press('Control+c');
-  await stage.hover(outside);
+  await stage.hover({ position: { x: 437, y: 167 } });
   await page.keyboard.press('Control+v');
   const a = await page.locator('[data-handle="nw"]').boundingBox();
   const b = await page.locator('[data-handle="size"]').boundingBox();
-  assert.ok(Math.abs((a.x + b.x) / 2 + 5 - rect.x - outside.position.x) < 2);
-  assert.ok(Math.abs((a.y + b.y) / 2 + 5 - rect.y - outside.position.y) < 2);
+  assert.equal((await x()) % 20, 0);
+  assert.equal(Number(await panel.getByLabel('Y', { exact: true }).inputValue()) % 20, 0);
+  assert.ok(Math.abs((a.x + b.x) / 2 + 5 - rect.x - 437) <= 11);
+  assert.ok(Math.abs((a.y + b.y) / 2 + 5 - rect.y - 167) <= 11);
   await page.keyboard.press('Delete');
   await stage.click(point);
   await drag(730, 690);

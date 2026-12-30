@@ -365,20 +365,28 @@ it('применяет общую правку только к выделени�
   expect(saved.root.drawing[0].props.zIndex).toBe(12);
   expect(saved.root.drawing[1]).toEqual(original[1]);
 });
-it('вставляет фигуру под указатель и сохраняет противоположный угол при растяжении', async () => {
+it('привязывает вставку к сетке у указателя и сохраняет противоположный угол при растяжении', async () => {
   const { scene } = await open();
   await placeRustShape(scene, 'rectangle', 20, 20);
   expect(act('copy')).toBe(true);
   expect(act('paste', undefined, { x: 307, y: 256 })).toBe(true);
   const box = canvasLayout(current()).find((e) => e.key === selected())!;
-  expect(box.x + box.w / 2).toBeCloseTo(307);
-  expect(box.y + box.h / 2).toBeCloseTo(256);
+  expect(box.x + box.w / 2).toBeCloseTo(300);
+  expect(box.y + box.h / 2).toBeCloseTo(260);
   const delta = dragChange(box, 'nw', box, { x: box.x - 10, y: box.y - 15 }, true);
   expect(act(delta)).toBe(true);
   const after = canvasLayout(current()).find((e) => e.key === selected())!;
   expect(after.x + after.w).toBeCloseTo(box.x + box.w);
   expect(after.y + after.h).toBeCloseTo(box.y + box.h);
   expect(after.w).toBe(box.w + 10);
+});
+it('при вставке округляет координаты компонента, даже если его высота нечётна в клетках', async () => {
+  const { scene } = await open();
+  await placeRustNode(scene, 'component', { x: 20, y: 20 });
+  expect(act('copy')).toBe(true);
+  expect(act('paste', undefined, { x: 307, y: 256 })).toBe(true);
+  const box = canvasLayout(current()).find((e) => e.key === selected())!;
+  expect(box).toMatchObject({ x: 200, y: 180, w: 200, h: 140 });
 });
 it.each([3, 6])('двигает только одну из %i вершин', (sides) => {
   const points = Array.from({ length: 2 * sides }, (_, i) => 10 * i);

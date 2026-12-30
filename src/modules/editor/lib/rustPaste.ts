@@ -1,4 +1,4 @@
-import type { DiagramElement } from '@/core/scene';
+import { snap, type DiagramElement } from '@/core/scene';
 import { canvasScope, localPoint } from './rustCanvasLayout';
 import { bounds, drawingGeometry, turn } from './rustGeometry';
 import type { copyDrawing } from './rustDrawingActions';
@@ -11,7 +11,8 @@ export function centered(
   box: { x: number; y: number; w: number; h: number; rotation?: number },
 ) {
   const center = turn(box.w / 2, box.h / 2, box.rotation ?? 0);
-  return { x: point.x - box.x - center.x, y: point.y - box.y - center.y };
+  // Привязываем начало копии в координатах родителя, как при создании из палитры.
+  return { x: snap(point.x - center.x) - box.x, y: snap(point.y - center.y) - box.y };
 }
 
 // Вставляем в исходного родителя. Одинаковая дельта для всех кадров
@@ -38,5 +39,6 @@ export function pasteDelta(
   }
   const snapshot: Component = { ...c, drawing: copy.shapes, frames: copy.frames };
   const { boxes } = drawingGeometry(snapshot);
-  return centered(p, bounds(copy.keys.map((key) => boxes.get(key)!)));
+  const roots = copy.keys.map((key) => boxes.get(key)!);
+  return centered(p, roots.length === 1 ? roots[0] : bounds(roots));
 }
