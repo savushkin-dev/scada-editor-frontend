@@ -39,12 +39,21 @@ export async function verifyComponentTags(page) {
     .click({ position: { x: 810, y: 370 } });
   const tabs = page.getByRole('tablist', { name: 'Вкладки панели свойств' });
   assert.deepEqual(await tabs.getByRole('tab').allTextContents(), [
-    'Визуал', 'Состояния', 'Свойства', 'Скрипты', 'Привязки', 'События',
+    'Визуал',
+    'Состояния',
+    'Свойства',
+    'Скрипты',
+    'Привязки',
+    'События',
   ]);
   const panel = page.getByRole('complementary', { name: 'Свойства' });
   const layer = panel.getByLabel('Порядок слоя', { exact: true });
+  const placement = button('Расположение и иерархия');
+  assert.equal(await placement.getAttribute('aria-expanded'), 'false');
+  await placement.click();
   await layer.fill('7');
   await layer.press('Tab');
+  await placement.click();
   await tabs.getByRole('tab', { name: 'Свойства', exact: true }).click();
   await panel.getByLabel('Имя компонента', { exact: true }).fill('Привод');
   await button('Применить имя и устройство').click();

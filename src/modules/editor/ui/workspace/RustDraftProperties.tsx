@@ -10,42 +10,13 @@ import { RustComponentPanel } from './RustComponentPanel';
 import { RustAppearance } from './RustAppearance';
 import { RustTagBinding } from './RustTagBinding';
 import { RustEvents } from './RustEvents';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useRef, useLayoutEffect } from 'react';
 import { useCurrentProjectGrant } from '@/core/access';
-import { RUST_MAX_COORDINATE } from '@/core/scene';
 import { Button } from '@/shared/ui/Button';
-import { Field, useFieldContext } from '@/shared/ui/field/Field';
-import { NumberInput } from '@/shared/ui/field/NumberInput';
 import { PickerSelect } from '@/shared/ui/field/PickerSelect';
 import { useEditorStore } from '../../model/editorStore';
-import { runRustAction } from '../../model/rustCanvas';
-import { measuredBox, type Box } from '../../lib/rustGeometry';
-const fields = { x: 'X', y: 'Y', w: 'Ширина', h: 'Высота', rotation: 'Поворот, °' } as const;
-
-function CoordinateInput({
-  shapeKey,
-  axis,
-  value,
-}: {
-  shapeKey: string;
-  axis: keyof Box;
-  value: number;
-}) {
-  const field = useFieldContext();
-  const size = axis === 'w' || axis === 'h';
-  return (
-    <NumberInput
-      id={field?.id}
-      className="min-w-0 w-full"
-      value={value}
-      min={size ? Math.min(value, 1) : -RUST_MAX_COORDINATE}
-      max={size && value === 0 ? 0 : RUST_MAX_COORDINATE}
-      displayPrecision={3}
-      onCommit={(next) => runRustAction({ [axis]: next }, [shapeKey])}
-    />
-  );
-}
-
+import { RustGeometryFields } from './RustGeometryFields';
+import { measuredBox } from '../../lib/rustGeometry';
 function MergeSummary() {
   const merge = useEditorStore((s) => s.scene?.rustMerge);
   if (!merge) return null;
@@ -86,6 +57,10 @@ export function RustDraftProperties() {
   const selected = useEditorStore((state) =>
     state.selectedIds.length === 1 ? state.selectedIds[0] : undefined,
   );
+  const scroll = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    scroll.current?.scrollTo(0, 0);
+  }, [selected, tab]);
   const count = useEditorStore((state) => state.selectedIds.length);
   const selectMultiple = useEditorStore((state) => state.selectMultiple);
   const isSaving = useEditorStore((state) => state.isSaving);
@@ -135,14 +110,18 @@ export function RustDraftProperties() {
     preview === elements ? component : preview.find((e) => e.key === owner?.key)?.rustDrawing;
   const item = component?.drawing.find((s) => s.key === shape?.rustShape?.shape);
   return (
-    <div className="space-y-3 p-3">
+    <div className="flex h-full flex-col gap-1.5 px-3 pt-3">
       <div className="flex items-center justify-between gap-2 pr-9 [&_[role=tooltip]]:left-auto [&_[role=tooltip]]:right-0 [&_[role=tooltip]]:translate-x-0">
         <p className="text-sm font-medium">
           {canEdit ? (node ? 'Свойства компонента' : 'Свойства фигуры') : 'Только просмотр'}
         </p>
       </div>
-      <SceneIssues />
-      <MergeSummary />
+      {!canEdit && (
+        <>
+          <SceneIssues />
+          <MergeSummary />
+        </>
+      )}
       {canEdit && (
         <>
           {draft && (
@@ -150,103 +129,104 @@ export function RustDraftProperties() {
               <EditAllStatesToggle withHint={false} />
             </fieldset>
           )}
-          {draft && <RustGroupControls disabled={isSaving || gone} />}
-          {draft && count > 0 && <RustComponentActions disabled={isSaving || gone} />}
           <PickerSelect
             aria-label="Фигура"
-            className="w-full"
+            className="w-full shrink-0"
             placeholder="Фигура или компонент"
             emptyText="В схеме нет доступных для правки фигур"
             value={node?.key ?? shape?.key ?? null}
             items={items}
             onValueChange={(key) => selectMultiple([key])}
           />
-          {!node && tools && tools !== root && tools.rustDrawing && (
-            <ComponentTools
-              key={'tools:' + tools.key}
-              id={tools.key}
-              root={false}
-              component={tools.rustDrawing}
-              disabled={gone || isSaving || !draft}
-            />
-          )}
-          {node && (
-            <RustComponentPanel node={node} disabled={isSaving || gone || !draft}>
-              <div className="grid grid-cols-2 gap-2">
-                {(Object.keys(fields) as (keyof Box)[]).map((axis) => (
-                  <Field key={axis} label={fields[axis]} size="sm" className="min-w-0">
-                    <CoordinateInput
-                      shapeKey={node.key}
-                      axis={axis}
-                      value={(node.rustInstance ?? node.rustDrawing)!.place[axis] ?? 0}
-                    />
-                  </Field>
-                ))}
-              </div>
-            </RustComponentPanel>
-          )}
-          {root?.rustDrawing && (
-            <ComponentTools
-              key={tools && tools !== root ? tools.key : root.key}
-              id={root.key}
-              root
-              collapsed={!!tools && tools !== root}
-              component={root.rustDrawing}
-              disabled={gone || isSaving || !draft}
-            />
-          )}
-          {count > 1 && <p className="text-sm">Выбрано фигур — {count}</p>}
-          {shape && component && item && (
-            <>
-              <Tabs
-                id="rust-properties"
-                aria-label="Свойства фигуры"
-                value={tab}
-                onValueChange={setTab}
-                stretch
-                items={[
-                  { value: 'view', label: 'Вид' },
-                  { value: 'tags', label: 'Теги' },
-                  { value: 'events', label: 'События' },
-                ]}
-              />
-              <fieldset
-                {...tabPanelProps('rust-properties', tab)}
-                key={shape.key}
-                disabled={isSaving}
-                className="min-w-0 space-y-3"
-              >
-                {tab === 'tags' ? (
-                  <RustTagBinding component={visual ?? component} shape={item} id={shape.key} />
-                ) : tab === 'events' ? (
-                  <RustEvents component={component} id={owner.key} />
-                ) : (
-                  <>
-                    <p className="text-xs text-muted-foreground">
-                      Shift + клик добавляет к выделению. Потяните угол рамки для изменения размера
-                      или круг для поворота.
-                    </p>
-                    <div className="grid grid-cols-2 gap-2">
-                      {(Object.keys(fields) as (keyof Box)[]).map((axis) => (
-                        <Field key={axis} label={fields[axis]} size="sm" className="min-w-0">
-                          <CoordinateInput
-                            key={shape.key}
-                            shapeKey={shape.key}
-                            axis={axis}
-                            value={
-                              measured?.[axis] ??
-                              (axis === 'rotation' ? (shape.rustRotation ?? 0) : shape[axis])
+          <div
+            className="min-h-0 flex-1 overflow-y-auto custom-scrollbar space-y-2 pb-4 scroll-pt-32"
+            ref={scroll}
+            data-rust-properties-scroll
+          >
+            <SceneIssues />
+            <MergeSummary />
+            {node && (
+              <RustComponentPanel node={node} disabled={isSaving || gone || !draft}>
+                <RustGeometryFields
+                  component
+                  id={node.key}
+                  box={(node.rustInstance ?? node.rustDrawing)!.place}
+                />
+              </RustComponentPanel>
+            )}
+            {count > 1 && <p className="text-sm">Выбрано фигур — {count}</p>}
+            {shape && component && item && (
+              <>
+                <div className="sticky top-0 z-10 bg-card py-1">
+                  <Tabs
+                    id="rust-properties"
+                    aria-label="Свойства фигуры"
+                    value={tab}
+                    onValueChange={setTab}
+                    stretch
+                    items={[
+                      { value: 'view', label: 'Вид' },
+                      { value: 'tags', label: 'Теги' },
+                      { value: 'events', label: 'События' },
+                    ]}
+                  />
+                </div>
+                <fieldset
+                  {...tabPanelProps('rust-properties', tab)}
+                  key={shape.key}
+                  disabled={isSaving || gone || !draft}
+                  className="min-w-0"
+                >
+                  {tab === 'tags' ? (
+                    <RustTagBinding component={visual ?? component} shape={item} id={shape.key} />
+                  ) : tab === 'events' ? (
+                    <RustEvents component={component} id={owner.key} />
+                  ) : (
+                    <RustAppearance
+                      component={visual ?? component}
+                      shape={item}
+                      id={shape.key}
+                      geometry={
+                        <RustGeometryFields
+                          id={shape.key}
+                          box={
+                            measured ?? {
+                              x: shape.x,
+                              y: shape.y,
+                              w: shape.w,
+                              h: shape.h,
+                              rotation: shape.rustRotation ?? 0,
                             }
-                          />
-                        </Field>
-                      ))}
-                    </div>
-                    <RustAppearance component={visual ?? component} shape={item} id={shape.key} />
-                  </>
-                )}
-              </fieldset>
-            </>
-          )}
+                          }
+                        />
+                      }
+                    />
+                  )}
+                </fieldset>
+              </>
+            )}
+            {draft && <RustGroupControls disabled={isSaving || gone} />}
+            {draft && count > 0 && <RustComponentActions disabled={isSaving || gone} />}
+            {!node && tools && tools !== root && tools.rustDrawing && (
+              <ComponentTools
+                key={'tools:' + tools.key}
+                id={tools.key}
+                root={false}
+                component={tools.rustDrawing}
+                disabled={gone || isSaving || !draft}
+              />
+            )}
+            {root?.rustDrawing && (
+              <ComponentTools
+                key={tools && tools !== root ? tools.key : root.key}
+                id={root.key}
+                root
+                collapsed={!!tools && tools !== root}
+                component={root.rustDrawing}
+                disabled={gone || isSaving || !draft}
+              />
+            )}
+          </div>
         </>
       )}
     </div>

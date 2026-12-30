@@ -35,12 +35,18 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ element, rende
       key={element.key}
       className={
         renderTab
-          ? 'min-w-0 space-y-3'
+          ? 'contents'
           : 'h-full flex flex-col bg-card/70 backdrop-blur-sm border-l border-border overflow-hidden'
       }
     >
       {!renderTab && <PanelHeader element={element} />}
-      <PanelTabs activeTab={activeTab} onChange={setActiveTab} />
+      {renderTab ? (
+        <div className="sticky top-0 z-10 bg-card [&>div]:px-0 [&>div]:py-1 [&_[role=tablist]]:gap-1">
+          <PanelTabs activeTab={activeTab} onChange={setActiveTab} />
+        </div>
+      ) : (
+        <PanelTabs activeTab={activeTab} onChange={setActiveTab} />
+      )}
       <div
         {...tabPanelProps(PANEL_TABS_ID, activeTab)}
         className={

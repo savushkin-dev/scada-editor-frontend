@@ -80,9 +80,34 @@ export async function verifyGroup(page, stage) {
     await highlight.waitFor({ state: 'attached' });
     return highlight.evaluate((el) => el.getScreenCTM().e);
   };
+  const textSection = button('Текст');
+  const scroll = panel.locator('[data-rust-properties-scroll]');
+  const top = (el) => el.evaluate((e) => e.getBoundingClientRect().top);
+  assert.ok((await top(button('Внешний вид'))) < (await top(textSection)));
+  assert.ok((await top(textSection)) < (await top(button('Геометрия компонента'))));
   const first = await choosePart(0);
+  await textSection.click();
   const second = await choosePart(1);
   assert.notEqual(first, second);
+  assert.equal(await textSection.getAttribute('aria-expanded'), 'false');
+  await textSection.click();
+  const tabs = panel.getByRole('tablist', { name: 'Вкладки панели свойств' });
+  await scroll.evaluate((el) => (el.scrollTop = 0));
+  const initial = await top(tabs);
+  await scroll.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  assert.equal(await top(tabs), initial);
+  await scroll.evaluate((el) => (el.scrollTop = 0));
+  const slider = panel.getByRole('slider', { name: 'Регулятор непрозрачности' });
+  assert.equal(await slider.inputValue(), '100');
+  assert.equal(await scroll.evaluate((el) => el.scrollWidth - el.clientWidth), 0);
+  assert.ok(
+    (await top(panel.getByText('Показывать фигуру', { exact: true }))) < page.viewportSize().height,
+  );
+  if (process.env.SCADA_VISUAL_SCREENSHOT) {
+    await page.getByText('Шаблон добавлен в палитру').first().waitFor({ state: 'hidden' });
+    await page.mouse.move(10, 10);
+    await page.screenshot({ path: process.env.SCADA_VISUAL_SCREENSHOT, animations: 'disabled' });
+  }
   assert.equal(
     await page.locator('[data-highlight="selected"][data-rust-contour="group"]').count(),
     1,

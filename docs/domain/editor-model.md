@@ -5,6 +5,10 @@
 
 The editor state lives in `useEditorStore` — assembled in `src/modules/editor/model/editorStore.ts` from the zone slices in `model/slices/`, imported from `@/modules/editor` (Zustand wrapped in **zundo** `temporal` for undo/redo; only `elements` is persisted to history via `partialize`). Understanding these cross-cutting concepts requires reading several files together.
 
+## Панель внешнего вида Rust
+
+Разделы «Визуал» компонента и «Вид» отдельной фигуры используют общие настройки раскрытия в RustVisualSection. Они живут в памяти вкладки браузера отдельно от документа и истории. Выбор детали в DrawingFields меняет цель редактирования оформления и подсветку, сохраняя выделение компонента. RustGeometryFields получает ключ выбранного на холсте объекта. Отражение доступно для фигур и групп рисунка. Ползунок непрозрачности показывает предварительное значение и применяет его при отпускании, числовое поле поддерживает точный ввод.
+
 ## Скрипты документов Rust
 
 В редакторе документа схемы, настроек проекта и шаблона вкладка «Скрипты» использует

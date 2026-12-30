@@ -19,6 +19,7 @@ export async function verifyMonitorMenu(page) {
   assert.equal(await item.evaluate((el) => el.offsetHeight), 32);
   assert.equal(await item.evaluate((el) => getComputedStyle(el).fontSize), '14px');
   await apply.click();
+  await button('Меню монитора').click();
   await child.click();
   assert.equal(await width.inputValue(), '');
   await width.fill('260');

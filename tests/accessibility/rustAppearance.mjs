@@ -38,6 +38,9 @@ export async function verifyAppearance(page, stage) {
     await page.getByRole('option', { name: value, exact: true }).click();
   };
   await create('Прогресс-бар', 705, 300);
+  const extra = panel.getByRole('button', { name: 'Дополнительные настройки', exact: true });
+  assert.equal(await extra.getAttribute('aria-expanded'), 'false');
+  await extra.click();
   await field('Минимум', -20);
   await field('Максимум', 180);
   await field('Заголовок', 'Давление');
@@ -49,6 +52,9 @@ export async function verifyAppearance(page, stage) {
   await contour.waitFor({ state: 'attached' });
   assert.doesNotMatch(await contour.innerHTML(), /NaN|Infinity/);
   assert.equal(await panel.getByLabel('Высота', { exact: true }).inputValue(), '0');
+  assert.equal(await panel.getByRole('button', { name: 'Текст', exact: true }).count(), 0);
+  await panel.getByRole('button', { name: 'Отразить фигуру по горизонтали' }).click();
+  await panel.getByRole('button', { name: 'Отразить фигуру по горизонтали' }).click();
   await field('Ширина', 140);
   assert.equal(await panel.getByLabel('Ширина', { exact: true }).inputValue(), '140');
   if (process.env.SCADA_LINE_SCREENSHOT)
@@ -66,6 +72,7 @@ export async function verifyAppearance(page, stage) {
   assert.match(await transform(), /scale\(-1 -1\)/);
   await page.keyboard.press('Shift+h');
   assert.match(await transform(), /scale\(1 -1\)/);
+  assert.equal(await extra.getAttribute('aria-expanded'), 'true');
   await field('Количество углов', 6);
   await choose('Стиль контура', 'Пунктир');
   const selected = page.locator('[data-rust-contour="polygon"] polygon');

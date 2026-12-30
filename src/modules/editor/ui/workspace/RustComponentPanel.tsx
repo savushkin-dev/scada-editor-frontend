@@ -1,3 +1,4 @@
+import { RustVisualSection } from './RustVisualSection';
 import { useDrawingFocus } from '../../model/rustDrawingFocus';
 import { useEffect, useState, type ReactNode } from 'react';
 import { getElementIndex, getRenderedElement, type DiagramElement } from '@/core/scene';
@@ -27,7 +28,15 @@ function hiddenInFrame(elements: DiagramElement[], element: DiagramElement) {
   return false;
 }
 
-function DrawingFields({ component, id }: { component: Component; id: string }) {
+function DrawingFields({
+  component,
+  id,
+  geometry,
+}: {
+  component: Component;
+  id: string;
+  geometry: ReactNode;
+}) {
   const [choice, select] = useState<{ key: string }>();
   const chosen = choice?.key;
   const elements = useEditorStore(previewElements);
@@ -46,10 +55,15 @@ function DrawingFields({ component, id }: { component: Component; id: string }) 
     return () => useDrawingFocus.setState(null);
   }, [focused, choice]);
   if (!element || !shape)
-    return <p className="text-xs text-muted-foreground">В рисунке компонента пока нет фигур.</p>;
+    return (
+      <>
+        <p className="text-xs text-muted-foreground">В рисунке компонента пока нет фигур.</p>
+        {geometry}
+      </>
+    );
   const frame = visual.frames.find((f) => f.key === visual.initialFrame);
-  return (
-    <div className="space-y-2">
+  const picker = (
+    <>
       <Field label="Фигура рисунка" size="sm">
         <PickerSelect
           aria-label="Фигура рисунка"
@@ -71,14 +85,18 @@ function DrawingFields({ component, id }: { component: Component; id: string }) 
           Фигура скрыта в текущем кадре.
         </p>
       )}
-      <RustAppearance
-        key={element.key}
-        component={visual}
-        shape={shape}
-        id={element.key}
-        ownerId={id}
-      />
-    </div>
+    </>
+  );
+  return (
+    <RustAppearance
+      picker={picker}
+      geometry={geometry}
+      key={element.key}
+      component={visual}
+      shape={shape}
+      id={element.key}
+      ownerId={id}
+    />
   );
 }
 
@@ -125,24 +143,36 @@ export function RustComponentPanel({
     <PropertiesPanel
       element={node}
       renderTab={(tab) => (
-        <fieldset key={tab} disabled={disabled} className="min-w-0 space-y-3">
+        <fieldset
+          key={tab}
+          disabled={disabled}
+          className={tab === 'visual' ? 'min-w-0' : 'min-w-0 space-y-3'}
+        >
           {tab === 'visual' && (
             <>
-              {children}
-              <label className="block space-y-1 text-xs font-medium">
-                Порядок слоя
-                <NumberInput
-                  className="w-full"
-                  value={component.zIndex ?? 0}
-                  min={-2147483648}
-                  max={2147483647}
-                  step={1}
-                  onCommit={(zIndex) => editRustNode(node.key, { zIndex })}
-                />
-              </label>
-              <RustNodeProperties node={node} section="placement" />
-              <RustMenuSettings {...tools} />
-              <DrawingFields key={node.key} component={component} id={node.key} />
+              <DrawingFields
+                key={node.key}
+                component={component}
+                id={node.key}
+                geometry={children}
+              />
+              <RustVisualSection section="placement" title="Расположение и иерархия">
+                <label className="block space-y-1 text-xs font-medium">
+                  Порядок слоя
+                  <NumberInput
+                    className="w-full"
+                    value={component.zIndex ?? 0}
+                    min={-2147483648}
+                    max={2147483647}
+                    step={1}
+                    onCommit={(zIndex) => editRustNode(node.key, { zIndex })}
+                  />
+                </label>
+                <RustNodeProperties node={node} section="placement" />
+              </RustVisualSection>
+              <RustVisualSection section="menu" title="Меню монитора">
+                <RustMenuSettings {...tools} />
+              </RustVisualSection>
             </>
           )}
           {tab === 'states' && (
