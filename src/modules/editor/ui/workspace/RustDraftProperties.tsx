@@ -1,86 +1,280 @@
 'use client';
 
-import { useMemo } from 'react';
+import { RustCommonFields } from './RustCommonFields';
+import { EditAllStatesToggle } from '../properties-panel/EditAllStatesToggle';
+import { useDocumentNotice } from '@/shared/ui/DocumentNotice';
+import { Tabs, tabPanelProps } from '@/shared/ui/Tabs';
+import { RustComponentActions, RustGroupControls } from './RustComponentActions';
+import { ComponentTools } from './RustComponentTools';
+import { previewElements } from '../../model/rustFramePreview';
+import { RustComponentPanel } from './RustComponentPanel';
+import { RustAppearance } from './RustAppearance';
+import { RustTagBinding } from './RustTagBinding';
+import { RustEvents } from './RustEvents';
+import { useMemo, useState, useRef, useLayoutEffect } from 'react';
 import { useCurrentProjectGrant } from '@/core/access';
-import { RUST_MAX_COORDINATE } from '@/core/scene';
-import { Field, useFieldContext } from '@/shared/ui/field/Field';
-import { NumberInput } from '@/shared/ui/field/NumberInput';
+import { Button } from '@/shared/ui/Button';
 import { PickerSelect } from '@/shared/ui/field/PickerSelect';
 import { useEditorStore } from '../../model/editorStore';
-import { setRustShapePosition } from '../../model/saveRustDraft';
-import { SaveButton } from '../tools-panel/SaveButton';
-
-function CoordinateInput({
-  shapeKey,
-  axis,
-  value,
-}: {
-  shapeKey: string;
-  axis: 'x' | 'y';
-  value: number;
-}) {
-  const field = useFieldContext();
+import { RustGeometryFields } from './RustGeometryFields';
+import { measuredBox } from '../../lib/rustGeometry';
+function MergeSummary() {
+  const merge = useEditorStore((s) => s.scene?.rustMerge);
+  if (!merge) return null;
   return (
-    <NumberInput
-      id={field?.id}
-      className="min-w-0 w-full"
-      value={value}
-      min={-RUST_MAX_COORDINATE}
-      max={RUST_MAX_COORDINATE}
-      onCommit={(next) => setRustShapePosition(shapeKey, axis, next)}
-    />
+    <section role="status" className="space-y-1 break-words text-sm">
+      <p>
+        Слияние версий {merge.baseVersion} и {merge.mergedWithVersion}
+      </p>
+      {merge.changes.some((c) => c.change === 'reorder_dropped') && (
+        <p className="font-medium">
+          Сохранён ваш порядок. Перестановка другого пользователя не применена.
+        </p>
+      )}
+      <details>
+        <summary className="cursor-pointer">Правки ({merge.changes.length})</summary>
+        <ul className="max-h-48 overflow-auto">
+          {merge.changes.map((c, i) => (
+            <li key={i}>
+              {
+                {
+                  added: 'Добавлено',
+                  deleted: 'Удалено',
+                  modified: 'Изменено',
+                  reorder_dropped: 'Пропущена перестановка',
+                }[c.change]
+              }{' '}
+              — {c.label} {c.author}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </section>
   );
 }
-
 export function RustDraftProperties() {
+  const [tab, setTab] = useState<'view' | 'tags' | 'events'>('view');
   const elements = useEditorStore((state) => state.elements);
-  const selected = useEditorStore((state) => state.selectedIds[0]);
+  const selected = useEditorStore((state) =>
+    state.selectedIds.length === 1 ? state.selectedIds[0] : undefined,
+  );
+  const scroll = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    scroll.current?.scrollTo(0, 0);
+  }, [selected, tab]);
+  const count = useEditorStore((state) => state.selectedIds.length);
   const selectMultiple = useEditorStore((state) => state.selectMultiple);
   const isSaving = useEditorStore((state) => state.isSaving);
+  const scene = useEditorStore((state) => state.scene);
+  const draft = useEditorStore((s) => s.sceneSource === 'draft' && !s.versionPreview);
+  const gone =
+    useDocumentNotice('scene', scene?.backend === 'rust' && draft ? scene.id : undefined, null)
+      ?.type === 'gone';
+
   const canEdit = useCurrentProjectGrant().edit;
+  const root = elements.find((e) => e.rustDrawing);
   const items = useMemo(
     () =>
       elements.flatMap((element) =>
-        element.rustShape
-          ? [{ value: element.key, label: element.label || element.rustShape.shape }]
-          : [],
+        element.rustInstance || (element.rustDrawing && element !== root)
+          ? [
+              {
+                value: element.key,
+                label:
+                  (element.rustInstance ? 'Экземпляр · ' : 'Компонент · ') +
+                  (element.label || element.key),
+              },
+            ]
+          : element.rustShape
+            ? [{ value: element.key, label: element.label || element.rustShape.shape }]
+            : [],
       ),
-    [elements],
+    [elements, root],
   );
-  const shape = elements.find((element) => element.key === selected && element.rustShape);
+  const node = elements.find(
+    (e) => e !== root && e.key === selected && (e.rustInstance || e.rustDrawing),
+  );
+  const preview = useEditorStore(previewElements);
+  const shape = preview.find((element) => element.key === selected && element.rustShape);
+  const measured = shape && measuredBox(shape);
+  const owner = shape
+    ? elements.find((e) => e.rustDrawing?.key === shape.rustShape?.component)
+    : node;
+  const active = useEditorStore((s) => s.activeGroupKey);
+  const scope = elements.find((e) => e.key === active);
+  const context = scope?.rustShape
+    ? elements.find((e) => e.rustDrawing?.key === scope.rustShape?.component)
+    : scope;
+  const tools = owner ?? context;
+  const component = owner?.rustDrawing;
+  const visual =
+    preview === elements ? component : preview.find((e) => e.key === owner?.key)?.rustDrawing;
+  const item = component?.drawing.find((s) => s.key === shape?.rustShape?.shape);
   return (
-    <div className="space-y-3 p-3">
-      <div className="flex items-center justify-between gap-2 pr-9">
-        <p className="text-sm font-medium">{canEdit ? 'Положение фигуры' : 'Только просмотр'}</p>
-        {canEdit && <SaveButton canSave />}
+    <div className="flex h-full flex-col gap-1.5 px-3 pt-3">
+      <div className="flex items-center justify-between gap-2 pr-9 [&_[role=tooltip]]:left-auto [&_[role=tooltip]]:right-0 [&_[role=tooltip]]:translate-x-0">
+        <p className="text-sm font-medium">
+          {canEdit ? (node ? 'Свойства компонента' : 'Свойства фигуры') : 'Только просмотр'}
+        </p>
       </div>
+      {!canEdit && (
+        <>
+          <SceneIssues />
+          <MergeSummary />
+        </>
+      )}
       {canEdit && (
         <>
+          {draft && (
+            <fieldset disabled={isSaving || gone} className="min-w-0">
+              <EditAllStatesToggle withHint={false} />
+            </fieldset>
+          )}
           <PickerSelect
             aria-label="Фигура"
-            className="w-full"
-            placeholder="Выберите фигуру"
+            className="w-full shrink-0"
+            placeholder="Фигура или компонент"
             emptyText="В схеме нет доступных для правки фигур"
-            value={shape?.key ?? null}
+            value={node?.key ?? shape?.key ?? null}
             items={items}
             onValueChange={(key) => selectMultiple([key])}
           />
-          {shape && (
-            <fieldset disabled={isSaving} className="grid grid-cols-2 gap-2">
-              {(['x', 'y'] as const).map((axis) => (
-                <Field key={axis} label={axis.toUpperCase()} size="sm" className="min-w-0">
-                  <CoordinateInput
-                    key={shape.key}
-                    shapeKey={shape.key}
-                    axis={axis}
-                    value={shape[axis]}
+          <div
+            className="min-h-0 flex-1 overflow-y-auto custom-scrollbar space-y-2 pb-4 scroll-pt-32"
+            ref={scroll}
+            data-rust-properties-scroll
+          >
+            <SceneIssues />
+            <MergeSummary />
+            {node && (
+              <RustComponentPanel node={node} disabled={isSaving || gone || !draft}>
+                <RustGeometryFields
+                  component
+                  id={node.key}
+                  box={(node.rustInstance ?? node.rustDrawing)!.place}
+                />
+              </RustComponentPanel>
+            )}
+            {count > 1 && <p className="text-sm">Выбрано фигур — {count}</p>}
+            {shape && component && item && (
+              <>
+                <div className="sticky top-0 z-10 bg-card py-1">
+                  <Tabs
+                    id="rust-properties"
+                    aria-label="Свойства фигуры"
+                    value={tab}
+                    onValueChange={setTab}
+                    stretch
+                    items={[
+                      { value: 'view', label: 'Вид' },
+                      { value: 'tags', label: 'Теги' },
+                      { value: 'events', label: 'События' },
+                    ]}
                   />
-                </Field>
-              ))}
-            </fieldset>
-          )}
+                </div>
+                <fieldset
+                  {...tabPanelProps('rust-properties', tab)}
+                  key={shape.key}
+                  disabled={isSaving || gone || !draft}
+                  className="min-w-0"
+                >
+                  {tab === 'tags' ? (
+                    <RustTagBinding component={visual ?? component} shape={item} id={shape.key} />
+                  ) : tab === 'events' ? (
+                    <RustEvents component={component} id={owner.key} />
+                  ) : (
+                    <RustAppearance
+                      component={visual ?? component}
+                      shape={item}
+                      id={shape.key}
+                      geometry={
+                        <RustGeometryFields
+                          id={shape.key}
+                          box={
+                            measured ?? {
+                              x: shape.x,
+                              y: shape.y,
+                              w: shape.w,
+                              h: shape.h,
+                              rotation: shape.rustRotation ?? 0,
+                            }
+                          }
+                        />
+                      }
+                    />
+                  )}
+                </fieldset>
+              </>
+            )}
+            {(count > 1 || (shape && tab === 'view')) && (
+              <RustCommonFields key={selected} disabled={gone || isSaving || !draft} />
+            )}
+            {draft && <RustGroupControls disabled={isSaving || gone} />}
+            {draft && count > 0 && <RustComponentActions disabled={isSaving || gone} />}
+            {!node && tools && tools !== root && tools.rustDrawing && (
+              <ComponentTools
+                key={'tools:' + tools.key}
+                id={tools.key}
+                root={false}
+                component={tools.rustDrawing}
+                disabled={gone || isSaving || !draft}
+              />
+            )}
+            {root?.rustDrawing && (
+              <ComponentTools
+                key={tools && tools !== root ? tools.key : root.key}
+                id={root.key}
+                root
+                collapsed={!!tools && tools !== root}
+                component={root.rustDrawing}
+                disabled={gone || isSaving || !draft}
+              />
+            )}
+          </div>
         </>
       )}
     </div>
+  );
+}
+
+function SceneIssues() {
+  const validation = useEditorStore((state) => state.scene?.rustValidation);
+  const elements = useEditorStore((state) => state.elements);
+  const selectMultiple = useEditorStore((state) => state.selectMultiple);
+  const canEdit = useCurrentProjectGrant().edit;
+  if (!validation) return null;
+  const root = elements.find((e) => e.rustDrawing);
+  return (
+    <section
+      role={validation.warning ? 'status' : 'alert'}
+      className="space-y-2 break-words text-sm"
+    >
+      <p className={validation.warning ? 'font-medium' : 'font-medium text-destructive'}>
+        {validation.warning ? 'Черновик сохранён с предупреждениями' : 'Схема не сохранена'}
+      </p>
+      {validation.issues.map(({ field, message, label, nodeKey }, index) => {
+        const target =
+          nodeKey &&
+          elements.find((e) => e.rustDrawing?.key === nodeKey || e.rustInstance?.key === nodeKey);
+        return (
+          <div key={index} className="space-y-1">
+            {target && target !== root && canEdit ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                className="max-w-full"
+                onClick={() => selectMultiple([target.key])}
+              >
+                <span className="truncate">{label}</span>
+              </Button>
+            ) : (
+              label && <p>{label}</p>
+            )}
+            <p>{message}</p>
+            <p className="break-all text-xs text-muted-foreground">{field}</p>
+          </div>
+        );
+      })}
+    </section>
   );
 }

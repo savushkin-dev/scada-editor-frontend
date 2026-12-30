@@ -5,7 +5,12 @@ import type { ProjectList } from '@/shared/contracts/rust/ProjectList';
  * `access` — права пользователя в проекте из списка проектов. Нет поля — ответ старого
  * бэкенда; тогда прав не знаем и считаем их пустыми (админа поднимает `grantOf`).
  */
-export type EditorProject = { id: number; name: string; access?: ProjectGrant };
+export type EditorProject = {
+  id: number;
+  name: string;
+  access?: ProjectGrant;
+  image?: Record<string, unknown>;
+};
 
 export function normalizeProjectList(data: unknown): EditorProject[] {
   const items = Array.isArray(data) ? data : (data as Partial<ProjectList> | null)?.items;
@@ -27,8 +32,12 @@ const parseGrant = (raw: unknown): ProjectGrant | undefined => {
 
 export function toEditorProject(component: unknown): EditorProject | null {
   if (!component || typeof component !== 'object') return null;
-  const c = component as { id?: number; name?: string; access?: unknown };
+  const c = component as { id?: number; name?: string; access?: unknown; image?: unknown };
   if (typeof c.id !== 'number' || typeof c.name !== 'string') return null;
   const access = parseGrant(c.access);
-  return access ? { id: c.id, name: c.name, access } : { id: c.id, name: c.name };
+  const image =
+    c.image && typeof c.image === 'object' && !Array.isArray(c.image)
+      ? (c.image as Record<string, unknown>)
+      : undefined;
+  return { id: c.id, name: c.name, ...(access && { access }), ...(image && { image }) };
 }
