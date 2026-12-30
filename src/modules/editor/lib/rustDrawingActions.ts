@@ -27,7 +27,7 @@ export function copyDrawing(source: Component, keys: string[]) {
 export function pasteDrawing(
   component: Component,
   copy: ReturnType<typeof copyDrawing>,
-  offset = 20,
+  offset: number | { x: number; y: number } = 20,
 ) {
   if (copy.component !== component.key) throw new Error('Выберите исходный компонент для вставки.');
   const ids = new Map(copy.shapes.map((s) => [s.key, createUuid()]));
@@ -55,7 +55,8 @@ export function pasteDrawing(
   transformLayouts(component, (layout) => {
     const { boxes } = drawingGeometry(layout);
     const origin = keys.length === 1 ? boxes.get(keys[0])! : bounds(keys.map((k) => boxes.get(k)!));
-    transformDrawing(layout, keys, { x: origin.x + offset, y: origin.y + offset });
+    const delta = typeof offset === 'number' ? { x: offset, y: offset } : offset;
+    transformDrawing(layout, keys, { x: origin.x + delta.x, y: origin.y + delta.y });
   });
   return keys;
 }

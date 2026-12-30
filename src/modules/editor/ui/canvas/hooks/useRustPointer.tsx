@@ -1,5 +1,8 @@
+import { vertexDelta, vertexPatch } from '../../../lib/rustHandles';
+import { editSelectedDrawing } from '../../../model/rustSelectionEdit';
+import { RustPlacementTarget } from './RustPlacementTarget';
 import { useRustMenu } from './useRustMenu';
-import { RustDrawingHighlight } from './RustDrawingHighlight';
+import { RustSelection } from './RustSelection';
 import { RustContour } from './RustContour';
 import { enterRustGroup, leaveRustGroup } from '../../../model/rustGroup';
 import { useEffect, useMemo, useState, type MouseEvent, type PointerEvent } from 'react';
@@ -12,7 +15,7 @@ import {
   selectionBox,
   type HandleBox,
 } from '../../../lib/rustCanvasLayout';
-import { turn, bounds, type Box } from '../../../lib/rustGeometry';
+import { bounds, type Box } from '../../../lib/rustGeometry';
 import { previewElements } from '../../../model/rustFramePreview';
 import { useEditorStore } from '../../../model/editorStore';
 import { canEditRustDraft } from '../../../model/rustEditAccess';
@@ -20,7 +23,7 @@ import { runRustAction } from '../../../model/rustCanvas';
 import { useRustKeys } from './useRustKeys';
 
 type Point = { x: number; y: number };
-type Drag = {
+export type Drag = {
   id: number;
   start: Point;
   point: Point;
@@ -47,18 +50,6 @@ function proposal(drag: Drag): Partial<Box> {
   }
   return change;
 }
-function preview(box: HandleBox, drag: Drag | null): Box {
-  if (!drag?.hit) return box;
-  const { hit, start, point, precise } = drag;
-  const change = dragChange(hit.box, hit.mode, start, point, precise);
-  if (change.x !== undefined && change.y !== undefined) {
-    const d = turn(change.x - hit.box.localX, change.y - hit.box.localY, box.parentAngle);
-    return { ...box, x: box.x + d.x, y: box.y + d.y };
-  }
-  if (change.rotation !== undefined) return { ...box, rotation: change.rotation + box.parentAngle };
-  return { ...box, ...change };
-}
-
 function pointerSelection(
   e: PointerEvent<HTMLDivElement>,
   box: HandleBox | undefined,
@@ -83,6 +74,12 @@ function useCancelDrag(drag: Drag | null, setDrag: (value: null) => void) {
   }, [drag, setDrag]);
 }
 
+function moveVertex(key: string, index: number, d: Point) {
+  editSelectedDrawing([key], (visual, keys) => {
+    const shape = visual.drawing.find((s) => keys.has(s.key))!;
+    Object.assign(shape.props, vertexPatch(shape.kind, shape.props, index, d));
+  });
+}
 export function useRustPointer(enabled: boolean) {
   const edit = useCurrentProjectGrant().edit;
   const elements = useEditorStore((s) => (enabled ? previewElements(s) : null));
@@ -92,7 +89,7 @@ export function useRustPointer(enabled: boolean) {
     (s) => !!s.pendingPlacement || s.isSaving || s.sceneSource !== 'draft',
   );
   const active = useEditorStore((s) => (enabled ? s.activeGroupKey : null));
-  const { boxes, container } = useMemo(
+  const { boxes, container, scene } = useMemo(
     () => canvasScope(elements ?? [], active),
     [elements, active],
   );
@@ -111,7 +108,7 @@ export function useRustPointer(enabled: boolean) {
   const selected = boxes.filter((b) => ids.includes(b.key));
   const handlers = {
     onContextMenuCapture(e: MouseEvent<HTMLDivElement>) {
-      if (!drag) context.open(e, hitBox(boxes, ids, position(e), zoom)?.box.key);
+      if (!drag) context.open(e, position(e), hitBox(boxes, ids, position(e), zoom)?.box.key);
     },
     onDoubleClickCapture(e: MouseEvent<HTMLDivElement>) {
       if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -122,7 +119,14 @@ export function useRustPointer(enabled: boolean) {
       )
         return;
       const hit = hitBox(boxes, ids, position(e), zoom);
-      if (hit?.mode === 'move') enterRustGroup(hit.box.key);
+      if (hit?.mode === 'move') {
+        enterRustGroup(hit.box.key);
+        if (useEditorStore.getState().activeGroupKey === hit.box.key) {
+          const inside = hitBox(hit.box.parts ?? [], [], position(e), zoom);
+          if (inside?.box.view.rustShape && inside.box.view.type !== 'group')
+            useEditorStore.getState().selectMultiple([inside.box.key]);
+        }
+      }
     },
     onPointerDownCapture(e: PointerEvent<HTMLDivElement>) {
       if (
@@ -189,6 +193,12 @@ export function useRustPointer(enabled: boolean) {
           leaveRustGroup();
         return;
       }
+      const index = drag.hit?.mode;
+      if (drag.hit && typeof index === 'number') {
+        const d = vertexDelta(drag.hit.box, drag.start, end, e.altKey);
+        if (d.x || d.y) moveVertex(drag.hit.box.key, index, d);
+        return;
+      }
       if (drag.hit) {
         runRustAction(
           proposal({ ...drag, point: end, precise: e.altKey }),
@@ -234,30 +244,16 @@ export function useRustPointer(enabled: boolean) {
           <RustContour item={hover} box={hover} zoom={zoom} hover />
         </g>
       )}
+      <RustPlacementTarget scene={scene} camera={camera} ids={ids} />
       <g ref={outline}>
-        {selected.map((item) => {
-          const box = preview(item, drag?.source === elements ? drag : null);
-          const w = box.w * zoom,
-            h = box.h * zoom;
-          return (
-            <g
-              className={container ? 'text-success' : undefined}
-              key={item.key}
-              transform={`translate(${x + box.x * zoom} ${y + box.y * zoom}) rotate(${box.rotation})`}
-            >
-              <RustContour item={item} box={box} zoom={zoom} />
-              {item.view.rustDrawing && selected.length === 1 && (
-                <RustDrawingHighlight item={item} zoom={zoom} />
-              )}
-              {selected.length === 1 && (
-                <>
-                  <circle cx={w / 2} cy={-26} r={5} className="fill-card" />
-                  <rect x={w - 5} y={h - 5} width={10} height={10} className="fill-card" />
-                </>
-              )}
-            </g>
-          );
-        })}
+        <RustSelection
+          selected={selected}
+          drag={drag?.source === elements ? drag : null}
+          nested={!!container}
+          x={x}
+          y={y}
+          zoom={zoom}
+        />
       </g>
       {drag && !drag.hit && (
         <g transform={`translate(${x} ${y}) scale(${zoom})`}>

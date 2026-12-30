@@ -13,9 +13,24 @@ export const rustPalette: PaletteItemType[] = [
 
 // В Rust нет name и label внутри props, ячейки таблицы передаются массивом.
 const defaults: Partial<Record<ElementType, ShapeProps>> = {
-  rectangle: { w: 120, h: 80, color: '#60a5fa' },
-  circle: { w: 80, h: 80, radius: 40, color: '#60a5fa' },
-  polygon: { w: 80, h: 80, sides: 3, points: [40, 0, 80, 80, 0, 80], color: '#60a5fa' },
+  rectangle: { w: 120, h: 80, color: 'transparent', strokeColor: '#64748b', strokeWidth: 1 },
+  circle: {
+    w: 80,
+    h: 80,
+    radius: 40,
+    color: 'transparent',
+    strokeColor: '#64748b',
+    strokeWidth: 1,
+  },
+  polygon: {
+    w: 80,
+    h: 80,
+    sides: 3,
+    points: [40, 0, 80, 80, 0, 80],
+    color: 'transparent',
+    strokeColor: '#64748b',
+    strokeWidth: 1,
+  },
   line: { w: 80, h: 1, strokeWidth: 3, strokeColor: '#2563eb' },
   text: { w: 120, h: 40, text: 'Текст', fontSize: 20, color: '#2563eb', textColor: '#2563eb' },
   checkbox: { text: 'Флажок' },

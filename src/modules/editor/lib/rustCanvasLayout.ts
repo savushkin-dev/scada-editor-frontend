@@ -1,4 +1,5 @@
 import { getRenderedElement, sortByZIndex, type DiagramElement } from '@/core/scene';
+import { handles, resizeCorner, type HandleMode } from './rustHandles';
 import { hitOutline } from './rustHit';
 import { bounds, measuredBox, turn, type Box } from './rustGeometry';
 type Point = { x: number; y: number };
@@ -70,7 +71,7 @@ export function canvasScope(elements: DiagramElement[], activeGroupKey: string |
     return box;
   }
   const scene = root && visit(root, { x: 0, y: 0 }, 0);
-  return { boxes: (container ?? scene)?.parts ?? [], container };
+  return { boxes: (container ?? scene)?.parts ?? [], container, scene };
 }
 export function containsPoint(box: HandleBox, point: Point, pad = 0): boolean {
   const p = localPoint(box, point);
@@ -84,7 +85,8 @@ export function hitBox(items: HandleBox[], selected: string[], point: Point, zoo
   if (chosen.length === 1) {
     const box = chosen[0],
       p = localPoint(box, point);
-    if (Math.hypot(p.x - box.w, p.y - box.h) * zoom <= 10) return { box, mode: 'size' } as const;
+    const handle = handles(box).find((h) => Math.hypot(p.x - h.x, p.y - h.y) * zoom <= 8);
+    if (handle) return { box, mode: handle.mode };
     if (Math.hypot(p.x - box.w / 2, p.y + 26 / zoom) * zoom <= 10)
       return { box, mode: 'turn' } as const;
   }
@@ -95,22 +97,19 @@ export function hitBox(items: HandleBox[], selected: string[], point: Point, zoo
 }
 export function dragChange(
   box: HandleBox,
-  mode: 'move' | 'size' | 'turn',
+  mode: 'move' | HandleMode | 'turn',
   start: Point,
   point: Point,
   precise: boolean,
-) {
+): Partial<Box> {
   const step = precise ? 1 : 20;
   const snap = (n: number) => Math.round(n / step) * step;
   if (mode === 'move') {
     const d = turn(point.x - start.x, point.y - start.y, -box.parentAngle);
     return { x: box.localX + snap(d.x), y: box.localY + snap(d.y) };
   }
-  if (mode === 'size') {
-    const p = localPoint(box, point);
-    const w = box.w === 0 ? 0 : Math.max(1, snap(p.x));
-    return { w, h: box.round ? w : box.h === 0 ? 0 : Math.max(1, snap(p.y)) };
-  }
+  if (typeof mode === 'number') return {};
+  if (mode !== 'turn') return resizeCorner(box, mode, localPoint(box, point), step);
   const angle = (p: Point) => (Math.atan2(p.y - box.y, p.x - box.x) * 180) / Math.PI;
   const rotation = box.rotation - box.parentAngle + angle(point) - angle(start);
   return { rotation: (Math.round(rotation / (precise ? 1 : 15)) * (precise ? 1 : 15)) % 360 };

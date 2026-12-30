@@ -1,3 +1,5 @@
+import { changeCommon } from '@/modules/editor/model/rustSelectionEdit';
+import { vertexPatch } from '@/modules/editor/lib/rustHandles';
 import { afterEach, it, expect, vi } from 'vitest';
 import { readRustScene } from '@/core/project';
 import {
@@ -321,4 +323,65 @@ it('не меняет схему после ухода из редактора �
   });
   expect(await placeRustNode(scene, ref, { x: 0, y: 0 })).toBe(false);
   expect(treeRoot(current()).children).toHaveLength(0);
+});
+it('сохраняет положение и угол при переносе между повёрнутыми уровнями', async () => {
+  const { scene } = await open();
+  await placeRustNode(scene, 'component', { x: 200, y: 100 });
+  const a = selected();
+  editRustNode(a, { place: { rotation: 90 } });
+  await placeRustNode(scene, 'component', { x: 160, y: 120 }, a);
+  const b = selected();
+  editRustNode(b, { place: { rotation: 30 } });
+  const key = current().find((e) => e.key === b)!.rustDrawing!.key;
+  await placeRustNode(scene, 'component', { x: 360, y: 240 });
+  const before = canvasLayout(current()).find((e) => e.key === selected())!;
+  expect(editRustNode(selected(), { parent: key })).toBe(true);
+  const after = canvasLayout(current(), b).find((e) => e.key === selected())!;
+  expect(after.x).toBeCloseTo(before.x);
+  expect(after.y).toBeCloseTo(before.y);
+  expect(after.rotation).toBeCloseTo(before.rotation);
+});
+it('применяет общую правку только к выделению и сохраняет порядок слоёв', async () => {
+  const { scene, elements } = await open();
+  await placeRustShape(scene, 'rectangle', 20, 20);
+  const a = selected();
+  await placeRustShape(scene, 'polygon', 20, 20);
+  const b = selected();
+  await placeRustShape(scene, 'rectangle', 300, 300);
+  const shapes = () => treeRoot(current()).drawing;
+  const original = structuredClone(shapes());
+  expect(original.map((s) => s.props.color)).toEqual(Array(3).fill('transparent'));
+  store.getState().selectMultiple([a, b]);
+  expect(changeCommon([a, b], 'color', '#112233')).toBe(true);
+  expect(shapes().map((s) => s.props.color)).toEqual(['#112233', '#112233', 'transparent']);
+  expect(act('undo')).toBe(true);
+  expect(shapes()).toEqual(original);
+  store.getState().selectMultiple([a]);
+  expect(changeCommon([a], 'zIndex', 12)).toBe(true);
+  const saved = applyRustPositionEdits(
+    document,
+    collectRustPositionEdits(document, elements, current()),
+  );
+  expect(saved.root.drawing[0].props.zIndex).toBe(12);
+  expect(saved.root.drawing[1]).toEqual(original[1]);
+});
+it('вставляет фигуру под указатель и сохраняет противоположный угол при растяжении', async () => {
+  const { scene } = await open();
+  await placeRustShape(scene, 'rectangle', 20, 20);
+  expect(act('copy')).toBe(true);
+  expect(act('paste', undefined, { x: 307, y: 256 })).toBe(true);
+  const box = canvasLayout(current()).find((e) => e.key === selected())!;
+  expect(box.x + box.w / 2).toBeCloseTo(307);
+  expect(box.y + box.h / 2).toBeCloseTo(256);
+  const delta = dragChange(box, 'nw', box, { x: box.x - 10, y: box.y - 15 }, true);
+  expect(act(delta)).toBe(true);
+  const after = canvasLayout(current()).find((e) => e.key === selected())!;
+  expect(after.x + after.w).toBeCloseTo(box.x + box.w);
+  expect(after.y + after.h).toBeCloseTo(box.y + box.h);
+  expect(after.w).toBe(box.w + 10);
+});
+it.each([3, 6])('двигает только одну из %i вершин', (sides) => {
+  const points = Array.from({ length: 2 * sides }, (_, i) => 10 * i);
+  const patch = vertexPatch('polygon', { points, sides }, 2, { x: 12, y: -7 });
+  expect(patch.points).toEqual([0, 10, 32, 23, ...points.slice(4)]);
 });

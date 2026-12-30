@@ -56,7 +56,6 @@ export async function verifyComponentTags(page) {
   await placement.click();
   await tabs.getByRole('tab', { name: 'Свойства', exact: true }).click();
   await panel.getByLabel('Имя компонента', { exact: true }).fill('Привод');
-  await button('Применить имя и устройство').click();
   await button('Теги компонента · 0').click();
   await button('Добавить внутренний тег').click();
   await field('Имя тега').fill('Режим');

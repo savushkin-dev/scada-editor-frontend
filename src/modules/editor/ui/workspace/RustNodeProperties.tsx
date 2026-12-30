@@ -1,4 +1,7 @@
-import { useState } from 'react';
+import { usePlacementPreview } from '../../model/rustPlacementPreview';
+import { TextInput } from '@/shared/ui/field/TextInput';
+import { historyEditing } from '../../model/historyGroup';
+import { useEffect, useState } from 'react';
 import { templateParams, type DiagramElement } from '@/core/scene';
 import { LEVEL_MIN, LEVEL_MAX, VALUE_MAX_CHARS } from '@/shared/contracts/rust/constants';
 import type { Value } from '@/shared/contracts/rust/Value';
@@ -13,7 +16,7 @@ import { useEditorStore } from '../../model/editorStore';
 type Props = { node: DiagramElement };
 function Address({ node }: Props) {
   const data = (node.rustInstance ?? node.rustDrawing)!;
-  const [label, setLabel] = useState(node.rustInstance?.label ?? node.rustDrawing?.name ?? '');
+  const label = node.rustInstance?.label ?? node.rustDrawing?.name ?? '';
   const device = data.device;
   const [kind, setKind] = useState(
     !device ? 'inherit' : 'absolute' in device ? 'absolute' : 'relative',
@@ -23,9 +26,18 @@ function Address({ node }: Props) {
   );
   return (
     <>
-      <Field size="sm" label={node.rustInstance ? 'Подпись' : 'Имя компонента'}>
-        <Input size="sm" value={label} onChange={(e) => setLabel(e.target.value)} />
-      </Field>
+      <label className="block space-y-1 text-xs font-medium">
+        {node.rustInstance ? 'Подпись' : 'Имя компонента'}
+        <TextInput
+          className="w-full"
+          value={label}
+          {...historyEditing}
+          onCommit={(value) => {
+            if (value.trim() !== label && (node.rustInstance || value.trim()))
+              editRustNode(node.key, { label: value });
+          }}
+        />
+      </label>
       <Field size="sm" label="Устройство">
         <Select
           className="w-full"
@@ -49,7 +61,6 @@ function Address({ node }: Props) {
         disabled={(kind !== 'inherit' && !path.trim()) || (!!node.rustDrawing && !label.trim())}
         onClick={() =>
           editRustNode(node.key, {
-            label,
             device:
               kind === 'inherit'
                 ? null
@@ -59,7 +70,7 @@ function Address({ node }: Props) {
           })
         }
       >
-        Применить имя и устройство
+        Применить устройство
       </Button>
     </>
   );
@@ -134,6 +145,53 @@ function Parameter({
   );
 }
 
+function ParentPicker({
+  node,
+  parent,
+  parents,
+}: Props & { parent: string; parents: { value: string; label: string }[] }) {
+  const [target, set] = useState(parent);
+  const moving = target !== parent && parents.some((p) => p.value === target);
+  useEffect(() => {
+    if (!moving) return;
+    usePlacementPreview.setState({ source: node.key, target });
+    return () => usePlacementPreview.setState(null);
+  }, [target, moving, node.key]);
+  return (
+    <>
+      <Field label="Родитель (координаты от него)" size="sm">
+        <PickerSelect
+          aria-label="Родитель компонента"
+          placeholder="Компонент"
+          className="w-full"
+          items={parents}
+          value={moving ? target : parent}
+          onValueChange={set}
+        />
+      </Field>
+      {moving && (
+        <div className="space-y-2">
+          <p className="text-xs break-words">
+            Перенести «{node.label}» в «{parents.find((p) => p.value === target)?.label}»? Новый
+            родитель отмечен пунктиром.
+          </p>
+          <div className="flex flex-wrap gap-1">
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => editRustNode(node.key, { parent: target })}
+            >
+              Добавить внутрь
+            </Button>
+            <Button size="sm" onClick={() => set(parent)}>
+              Отмена
+            </Button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
 export function RustNodeProperties({
   node,
   section,
@@ -156,16 +214,7 @@ export function RustNodeProperties({
         </p>
       )}
       {section !== 'address' && parent && parents.length > 1 && (
-        <Field label="Родитель (координаты от него)" size="sm">
-          <PickerSelect
-            aria-label="Родитель компонента"
-            placeholder="Компонент"
-            className="w-full"
-            items={parents}
-            value={parent.key}
-            onValueChange={(parent) => editRustNode(node.key, { parent })}
-          />
-        </Field>
+        <ParentPicker key={node.key} node={node} parent={parent.key} parents={parents} />
       )}
       {section !== 'address' && node.rustDrawing && (
         <Button
@@ -179,11 +228,11 @@ export function RustNodeProperties({
             })
           }
         >
-          Добавлять внутрь
+          Рисовать внутри компонента
         </Button>
       )}
       {section !== 'placement' && (
-        <Address key={JSON.stringify([node.label, data.device, instance?.label])} node={node} />
+        <Address key={JSON.stringify([node.key, data.device])} node={node} />
       )}
       {instance && doc && (
         <div className="space-y-3 border-t border-border pt-3">

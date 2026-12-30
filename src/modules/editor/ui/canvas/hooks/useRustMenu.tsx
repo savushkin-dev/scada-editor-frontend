@@ -15,6 +15,7 @@ import type { CanvasMenuState } from '../types';
 function items(
   hit: string | undefined,
   close: () => void,
+  cursor: { x: number; y: number },
   palette?: (node: DiagramElement) => void,
 ): CanvasMenuState['items'] {
   const state = useEditorStore.getState();
@@ -40,7 +41,7 @@ function items(
       },
     };
   }
-  if (!hit) return [command('Вставить', () => runRustAction('paste'))];
+  if (!hit) return [command('Вставить', () => runRustAction('paste', undefined, cursor))];
   const selected = new Set(ids);
   const refs = elements.filter((e) => selected.has(e.key) && e.rustShape).map((e) => e.rustShape!);
   const owner = refs[0]?.component;
@@ -100,7 +101,7 @@ export function useRustMenu(enabled: boolean) {
   const access = useRustLibraryAccess(enabled);
   const [menu, setMenu] = useState<CanvasMenuState | null>(null);
   const close = () => setMenu(null);
-  function open(e: MouseEvent<HTMLDivElement>, hit?: string) {
+  function open(e: MouseEvent<HTMLDivElement>, cursor: { x: number; y: number }, hit?: string) {
     if (!(e.target instanceof HTMLElement) || !e.target.closest('.konvajs-content')) return;
     e.preventDefault();
     e.stopPropagation();
@@ -110,7 +111,7 @@ export function useRustMenu(enabled: boolean) {
     setMenu({
       x: e.clientX,
       y: e.clientY,
-      items: items(hit, close, access?.canWrite ? setNode : undefined),
+      items: items(hit, close, cursor, access?.canWrite ? setNode : undefined),
     });
   }
   return {

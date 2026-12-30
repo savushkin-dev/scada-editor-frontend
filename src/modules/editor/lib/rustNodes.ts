@@ -68,7 +68,11 @@ export type NodeChange =
       parent?: string;
     };
 
-export function insertNodeCopy(parent: Component, current: Node, offset: number) {
+export function insertNodeCopy(
+  parent: Component,
+  current: Node,
+  offset: number | { x: number; y: number },
+) {
   const copy = structuredClone(current);
   function rekey(node: Node) {
     payload(node).key = createUuid();
@@ -76,11 +80,31 @@ export function insertNodeCopy(parent: Component, current: Node, offset: number)
   }
   rekey(copy);
   const data = payload(copy);
-  data.place.x += offset;
-  data.place.y += offset;
+  data.place.x += typeof offset === 'number' ? offset : offset.x;
+  data.place.y += typeof offset === 'number' ? offset : offset.y;
   if ('component' in copy) copy.component.name += ' (копия)';
   parent.children.push(copy);
   return data.key;
+}
+
+// Положение дочернего узла задаётся в системе координат его родителя.
+function worldPlace(
+  c: Component,
+  key: string,
+  origin = { x: 0, y: 0, rotation: 0 },
+): typeof origin | undefined {
+  const offset = turn(c.place.x, c.place.y, origin.rotation);
+  const world = {
+    x: origin.x + offset.x,
+    y: origin.y + offset.y,
+    rotation: origin.rotation + (c.place.rotation ?? 0),
+  };
+  if (c.key === key) return world;
+  for (const n of c.children)
+    if ('component' in n) {
+      const match = worldPlace(n.component, key, world);
+      if (match) return match;
+    }
 }
 
 export function changeNode(root: Component, parentKey: string, key: string, change: NodeChange) {
@@ -122,8 +146,21 @@ export function changeNode(root: Component, parentKey: string, key: string, chan
   }
   if (change.args && 'instance' in current) current.instance.args = change.args;
   if (change.parent && change.parent !== parentKey) {
+    const from = worldPlace(root, parentKey)!;
+    if ('component' in current && worldPlace(current.component, change.parent))
+      throw Error('Родитель не найден. Нельзя переместить компонент внутрь себя.');
+    const dest = findParent(root, change.parent);
+    const to = worldPlace(root, dest.key)!;
+    const d = turn(data.place.x, data.place.y, from.rotation);
+    const p = turn(from.x + d.x - to.x, from.y + d.y - to.y, -to.rotation);
+    const rotation = ((data.place.rotation ?? 0) + from.rotation - to.rotation) % 360;
+    data.place = {
+      ...data.place,
+      ...p,
+      ...(rotation || data.place.rotation !== undefined ? { rotation } : {}),
+    };
     parent.children.splice(index, 1);
-    findParent(root, change.parent).children.push(current);
+    dest.children.push(current);
   }
   return data.key;
 }

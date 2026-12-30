@@ -1,3 +1,4 @@
+import { centered, type Cursor } from '../lib/rustPaste';
 import { changeLayer, type LayerAction } from '../lib/rustLayers';
 import { emptyComponent, extractComponent, unpackComponent } from '../lib/rustComponentConversion';
 import { toast } from 'sonner';
@@ -122,11 +123,19 @@ export function pasteRustNode(
   scene: SceneType,
   copy: ReturnType<typeof copyRustNode>,
   offset: number,
+  cursor?: Cursor,
 ) {
   const { root, templates, commit } = snapshot(scene);
   const parent = findParent(root, copy.parent);
   for (const [key, doc] of copy.templates) if (!templates.has(key)) templates.set(key, doc);
-  return commit(insertNodeCopy(parent, copy.node, offset));
+  if (!cursor) return commit(insertNodeCopy(parent, copy.node, offset));
+  const owner = editorStore()
+    .getState()
+    .elements.find((e) => e.rustDrawing?.key === copy.parent);
+  if (!owner) throw Error('Не найден родитель.');
+  const { frame } = placementFrame(editorStore().getState().elements, owner.key);
+  const point = turn(cursor.x - frame.x, cursor.y - frame.y, -frame.rotation);
+  return commit(insertNodeCopy(parent, copy.node, centered(point, payload(copy.node).place)));
 }
 
 export function editRustNode(id: string, change: NodeChange) {

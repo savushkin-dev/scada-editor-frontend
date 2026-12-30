@@ -89,7 +89,14 @@ export function useRustKeys(enabled: boolean, dragging: boolean, boxes: HandleBo
       }
       if (keys[e.code]) {
         e.preventDefault();
-        if (!e.repeat && (ctrl || state.selectedIds.length)) runRustAction(keys[e.code]);
+        if (!e.repeat && (ctrl || state.selectedIds.length)) {
+          const stage = editorStage.current;
+          const point =
+            e.code === 'KeyV' && stage?.container().matches(':hover')
+              ? stage.getRelativePointerPosition()
+              : undefined;
+          runRustAction(keys[e.code], undefined, point ?? undefined);
+        }
         return;
       }
       if (ctrl || !e.code.startsWith('Arrow') || !state.selectedIds.length) return;

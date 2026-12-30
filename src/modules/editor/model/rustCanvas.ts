@@ -1,3 +1,5 @@
+import { pasteDelta, type Cursor } from '../lib/rustPaste';
+import { previewElements } from './rustFramePreview';
 import { flipDrawing, type FlipAxis } from '../lib/rustFlip';
 import { ALL_FRAMES, activeFrame, editFrameDrawing } from '../lib/rustFrames';
 import { toast } from 'sonner';
@@ -30,7 +32,7 @@ export function rustUngroupTarget(state: EditorState) {
   return (selectedIds.length === 1 && group(selectedIds[0])) || group(activeGroupKey);
 }
 
-export function runRustAction(action: RustAction, ids?: string[]) {
+export function runRustAction(action: RustAction, ids?: string[], cursor?: Cursor) {
   const store = editorStore();
   const { scene, currentProject, selectedIds, elements, isSaving } = store.getState();
   if (!canEditRustDraft() || !scene || !currentProject || isSaving) return false;
@@ -71,7 +73,7 @@ export function runRustAction(action: RustAction, ids?: string[]) {
       throw new Error('Сначала скопируйте фигуры в этой схеме.');
     const pasted = action === 'paste' ? clipboard?.data : undefined;
     if (pasted && 'node' in pasted) {
-      const ok = pasteRustNode(scene, pasted, clipboard!.offset);
+      const ok = pasteRustNode(scene, pasted, clipboard!.offset, cursor);
       if (ok) clipboard!.offset += 20;
       return ok;
     }
@@ -129,7 +131,13 @@ export function runRustAction(action: RustAction, ids?: string[]) {
     } else
       selection =
         action === 'paste'
-          ? pasteDrawing(component, pasted!, clipboard!.offset)
+          ? pasteDrawing(
+              component,
+              pasted!,
+              cursor
+                ? pasteDelta(previewElements(store.getState()), parent.key, pasted!, cursor)
+                : clipboard!.offset,
+            )
           : changeDrawing(component, keys, action);
     const next = replaceRustDrawing(elements, parent.key, updated);
     store.setState({

@@ -42,7 +42,7 @@ function DrawingFields({
   const elements = useEditorStore(previewElements);
   const visual = elements.find((e) => e.key === id)?.rustDrawing ?? component;
   const shapes = visual.drawing.filter((s) => s.kind !== 'group');
-  const shape = shapes.find((s) => s.key === chosen) ?? shapes[0];
+  const shape = shapes.find((s) => s.key === chosen);
   const element =
     shape &&
     elements.find(
@@ -54,7 +54,7 @@ function DrawingFields({
     useDrawingFocus.setState({ key: focused });
     return () => useDrawingFocus.setState(null);
   }, [focused, choice]);
-  if (!element || !shape)
+  if (!shapes.length)
     return (
       <>
         <p className="text-xs text-muted-foreground">В рисунке компонента пока нет фигур.</p>
@@ -73,20 +73,29 @@ function DrawingFields({
             value: s.key,
             label: i + 1 + ' · ' + (s.name || s.kind),
           }))}
-          value={shape.key}
+          value={shape?.key ?? null}
           onValueChange={(key) => select({ key })}
         />
       </Field>
       <p className="text-xs text-muted-foreground">
         {frame ? 'Просмотр кадра «' + frame.name + '»' : 'Базовый рисунок'}
       </p>
-      {focused && hiddenInFrame(elements, element) && (
+      {focused && element && hiddenInFrame(elements, element) && (
         <p role="status" className="text-xs text-warning">
           Фигура скрыта в текущем кадре.
         </p>
       )}
     </>
   );
+  if (!element || !shape)
+    return (
+      <>
+        <RustVisualSection section="appearance" title="Внешний вид">
+          {picker}
+        </RustVisualSection>
+        {geometry}
+      </>
+    );
   return (
     <RustAppearance
       picker={picker}

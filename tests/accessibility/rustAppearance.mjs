@@ -9,7 +9,7 @@ async function verifyMenu(page, stage) {
   await polygon('На передний план');
   await polygon('Копировать');
   await menu(430, 160, 'Вставить');
-  await menu(770, 370, 'Удалить');
+  await menu(430, 160, 'Удалить');
   await polygon('Переместить в группу');
   await page
     .getByRole('dialog')
@@ -62,6 +62,16 @@ export async function verifyAppearance(page, stage) {
   await page.getByRole('button', { name: 'Удалить (Delete)', exact: true }).click();
   await create('Многоугольник', 705, 300);
   const outline = page.locator('[data-rust-contour="polygon"] polygon');
+  const vertex = await page.locator('[data-handle="0"]').boundingBox();
+  const points = async () => (await outline.getAttribute('points')).split(' ');
+  const original = await points();
+  await page.mouse.move(vertex.x + 5, vertex.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(vertex.x + 25, vertex.y + 5, { steps: 4 });
+  await page.mouse.up();
+  assert.notEqual((await points())[0], original[0]);
+  assert.deepEqual((await points()).slice(1), original.slice(1));
+  await page.keyboard.press('Control+z');
   const transform = () => outline.locator('..').getAttribute('transform');
   await page
     .getByRole('button', { name: 'Отразить по вертикали (Shift + V)', exact: true })
@@ -80,9 +90,17 @@ export async function verifyAppearance(page, stage) {
   await panel.getByRole('button', { name: 'Создать компонент', exact: true }).click();
   await page.locator('[data-rust-contour="group"] polygon').waitFor({ state: 'attached' });
   const visible = panel.getByLabel('Показывать фигуру', { exact: true });
+  const pick = async () => {
+    if (!(await visible.count())) {
+      await panel.getByRole('button', { name: /^Фигура рисунка/ }).click();
+      await page.locator('[data-picker-option]').first().click();
+    }
+  };
+  await pick();
   await visible.uncheck();
   await page.getByRole('tab', { name: 'Свойства', exact: true }).click();
   await page.getByRole('tab', { name: 'Визуал', exact: true }).click();
+  await pick();
   assert.equal(await visible.isChecked(), false);
   await visible.check();
   await verifyNavigation(page, stage, panel);
@@ -127,8 +145,12 @@ async function verifyNavigation(page, stage, panel) {
     await enter.waitFor();
   };
   await page.keyboard.press('Control+c');
+  await stage.hover(outside);
   await page.keyboard.press('Control+v');
-  assert.equal(await x(), before + 20);
+  const a = await page.locator('[data-handle="nw"]').boundingBox();
+  const b = await page.locator('[data-handle="size"]').boundingBox();
+  assert.ok(Math.abs((a.x + b.x) / 2 + 5 - rect.x - outside.position.x) < 2);
+  assert.ok(Math.abs((a.y + b.y) / 2 + 5 - rect.y - outside.position.y) < 2);
   await page.keyboard.press('Delete');
   await stage.click(point);
   await drag(730, 690);

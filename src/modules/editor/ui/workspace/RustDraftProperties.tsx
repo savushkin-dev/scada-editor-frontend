@@ -1,5 +1,6 @@
 'use client';
 
+import { RustCommonFields } from './RustCommonFields';
 import { EditAllStatesToggle } from '../properties-panel/EditAllStatesToggle';
 import { useDocumentNotice } from '@/shared/ui/DocumentNotice';
 import { Tabs, tabPanelProps } from '@/shared/ui/Tabs';
@@ -204,6 +205,9 @@ export function RustDraftProperties() {
                   )}
                 </fieldset>
               </>
+            )}
+            {(count > 1 || (shape && tab === 'view')) && (
+              <RustCommonFields key={selected} disabled={gone || isSaving || !draft} />
             )}
             {draft && <RustGroupControls disabled={isSaving || gone} />}
             {draft && count > 0 && <RustComponentActions disabled={isSaving || gone} />}
