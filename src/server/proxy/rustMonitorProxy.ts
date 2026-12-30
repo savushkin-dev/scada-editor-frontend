@@ -6,7 +6,15 @@ import { monitorSessionId } from '@/shared/api/rustMonitorSession';
 import { badPath } from './editorHistoryProxy';
 import { fetchRust, rustGatewayEnabled } from './rustGateway';
 
-type Target = 'scenes' | 'scene' | 'sessions' | 'close' | 'objects' | 'component-values' | 'values';
+type Target =
+  | 'scenes'
+  | 'scene'
+  | 'sessions'
+  | 'close'
+  | 'objects'
+  | 'component-values'
+  | 'values'
+  | 'script-failures';
 type Context = { params: Promise<Record<string, string>> };
 export function rustMonitorRoute(target: Target) {
   return async (request: NextRequest, { params }: Context) => {

@@ -8,6 +8,7 @@ import type { EditSession } from './editSession';
 import { fieldBase, fieldLabelSmClass, fieldSizes } from './fieldStyles';
 
 interface ColorFieldProps extends EditSession {
+  compact?: boolean;
   id: string;
   label: string;
   /** Текущее значение ("#rrggbb" | "transparent" | undefined — значения различаются). */
@@ -28,6 +29,7 @@ const CHECKER = 'repeating-conic-gradient(#c9c9c9 0% 25%, #ffffff 0% 50%) 50% / 
  * Hex принимает #rgb/#rrggbb (решётку можно не печатать) и слово transparent.
  */
 export function ColorField({
+  compact = false,
   id,
   label,
   value,
@@ -78,22 +80,41 @@ export function ColorField({
   };
 
   return (
-    <div className="space-y-1.5">
-      <label htmlFor={id} className={cn(fieldLabelSmClass, 'mb-1.5')}>
+    <div
+      className={
+        compact
+          ? 'grid grid-cols-[minmax(4rem,1fr)_minmax(0,2fr)] items-center gap-1'
+          : 'space-y-1.5'
+      }
+    >
+      <label htmlFor={id} className={cn(fieldLabelSmClass, !compact && 'mb-1.5')}>
         {label}
         {value === undefined ? ' (разные)' : ''}
       </label>
-      <div className="flex items-center gap-2">
+      <div className={cn('flex items-center', compact ? 'relative gap-1' : 'gap-2')}>
         {/* Свотч: шахматка для transparent */}
-        <div
-          className="w-8 h-8 rounded-md border border-input shrink-0"
-          style={{ background: isTransparent || !value ? CHECKER : value }}
-          title={(isTransparent && transparentLabel) || value || 'разные'}
-        />
+        {compact ? (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute h-8 w-8 rounded-md border border-input"
+            style={{ background: isTransparent || !value ? CHECKER : value }}
+          />
+        ) : (
+          <div
+            className="w-8 h-8 rounded-md border border-input shrink-0"
+            style={{ background: isTransparent || !value ? CHECKER : value }}
+            title={(isTransparent && transparentLabel) || value || 'разные'}
+          />
+        )}
         <input
           id={id}
           type="color"
-          className={cn(fieldBase, inputClassName, 'h-8 w-12 p-1 cursor-pointer shrink-0')}
+          className={cn(
+            fieldBase,
+            inputClassName,
+            'h-8 w-12 p-1 cursor-pointer shrink-0',
+            compact && 'relative w-8 opacity-0 focus-visible:opacity-100',
+          )}
           value={pickerValue}
           onChange={(e) => {
             beginGrouping();
@@ -104,7 +125,14 @@ export function ColorField({
         />
         <input
           type="text"
-          className={cn(fieldBase, fieldSizes.sm, inputClassName, 'font-mono text-xs')}
+          aria-label={compact ? label + ' (HEX)' : undefined}
+          className={cn(
+            fieldBase,
+            fieldSizes.sm,
+            inputClassName,
+            'font-mono text-xs',
+            compact && 'min-w-0 px-1',
+          )}
           value={shownText}
           placeholder={
             value === undefined ? 'разные' : (isTransparent && transparentLabel) || '#rrggbb'
@@ -124,7 +152,7 @@ export function ColorField({
         />
         <IconButton
           icon={Ban}
-          label={transparentLabel ?? 'Прозрачный'}
+          label={compact ? label + ' — прозрачный' : (transparentLabel ?? 'Прозрачный')}
           variant="secondary"
           pressed={isTransparent}
           className={cn(isTransparent && 'border-primary/60')}

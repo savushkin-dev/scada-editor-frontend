@@ -106,13 +106,95 @@ it('сохраняет аргументы и причины отказов, чи
   expect(last.next).toBeUndefined();
   expect(gateway.mock.calls[1][0]).toContain('after=a%2Bb');
 });
-it.each([400, 401, 403, 404, 503])('не подменяет ошибку %i пустой выдачей', async (status) => {
+it.each([0, 'next-page'])(
+  'объясняет отсутствие назначения runtime на странице %s',
+  async (page) => {
+    gateway.mockResolvedValueOnce(Response.json({ code: 'conflict' }, { status: 409 }));
+    const response = await request(typeof page === 'string' ? { after: page } : {});
+    expect(response.status).toBe(409);
+    gateway.mockResolvedValueOnce(response);
+    await expect(fetchActionLog(filter, page, 100)).rejects.toThrow(
+      new Error('Проект не назначен ни одному экземпляру runtime. Обратитесь к администратору.'),
+    );
+    expect(gateway).toHaveBeenCalledTimes(2);
+  },
+);
+it('отличает отсутствующий проект от отсутствия назначения', async () => {
+  gateway.mockResolvedValueOnce(new Response(null, { status: 404 }));
+  await expect(fetchActionLog(filter, 0, 100)).rejects.toThrow(new Error('Проект не найден'));
+});
+it.each([400, 401, 403, 503])('не подменяет ошибку %i пустой выдачей', async (status) => {
   gateway.mockResolvedValueOnce(Response.json({}, { status }));
   await expect(fetchActionLog(filter, 0, 100)).rejects.toThrow();
 });
 it('отклоняет массив вместо страницы Rust', async () => {
   gateway.mockResolvedValueOnce(Response.json([]));
   await expect(fetchActionLog(filter, 0, 100)).rejects.toThrow('Некорректный ответ');
+});
+const common = { ...filter, projectId: null, rustJournal: 'common' as const };
+it('отправляет общий запрос с фильтрами и без служебного scope', async () => {
+  gateway.mockResolvedValueOnce(Response.json({ entries: [] }));
+  const params = { from, to, after: 'x+=/&', kind: 'ACTION', username: 'ivan', limit: '100' };
+  await GET(
+    new NextRequest(
+      'https://frontend.test/api/runtime/actions?scope=common&' + new URLSearchParams(params),
+      { headers: { cookie: 'rust_access_token=test' } },
+    ),
+    { params: Promise.resolve({}) },
+  );
+  const url = new URL(String(gateway.mock.calls[0][0]));
+  expect(url.pathname).toBe('/api/v1/runtime/actions');
+  expect(Object.fromEntries(url.searchParams)).toEqual(params);
+});
+it('ограничивает общий запрос одним проектом', async () => {
+  gateway.mockResolvedValueOnce(Response.json({ entries: [] }));
+  await request({ scope: 'common' });
+  const url = new URL(String(gateway.mock.calls[0][0]));
+  expect(url.pathname).toBe('/api/v1/runtime/actions');
+  expect(url.searchParams.get('projectId')).toBe('7');
+});
+it.each([404, 409])(
+  'после %i запрашивает историю снятого проекта с тем же курсором',
+  async (status) => {
+    gateway
+      .mockResolvedValueOnce(new Response(null, { status }))
+      .mockResolvedValueOnce(
+        Response.json({ entries: [{ projectId: 7, tags: [] }], next: 'next' }),
+      );
+    const result = await fetchActionLog(
+      { ...filter, rustJournal: 'projectWithFallback', username: 'ivan' },
+      'x+&',
+      100,
+    );
+    expect(result.common).toBe(true);
+    expect(result.rows[0].projectId).toBe(7);
+    const [first, second] = gateway.mock.calls.map(
+      ([url]) => new URL(String(url), 'https://frontend.test').searchParams,
+    );
+    expect(second.get('scope')).toBe('common');
+    second.delete('scope');
+    expect(Object.fromEntries(second)).toEqual(Object.fromEntries(first));
+    expect(second.get('after')).toBe('x+&');
+  },
+);
+it.each([403, 503])('не повторяет запрос при %i', async (status) => {
+  gateway.mockResolvedValueOnce(new Response(null, { status }));
+  await expect(
+    fetchActionLog({ ...filter, rustJournal: 'projectWithFallback' }, 0, 100),
+  ).rejects.toThrow();
+  expect(gateway).toHaveBeenCalledTimes(1);
+  gateway.mockResolvedValueOnce(new Response(null, { status }));
+  await expect(fetchActionLog(common, 0, 100)).rejects.toThrow(
+    status === 403 ? 'только администратору' : 'базы данных',
+  );
+});
+it('не показывает общие строки без проекта или из другого проекта при фильтрации', async () => {
+  for (const projectId of [undefined, 8]) {
+    gateway.mockResolvedValueOnce(Response.json({ entries: [{ tags: [], projectId }] }));
+    await expect(fetchActionLog({ ...common, projectId: 7 }, 0, 100)).rejects.toThrow(
+      'Некорректный ответ',
+    );
+  }
 });
 it('оставляет Java номера страниц и запрос по всем проектам', async () => {
   gateway.mockResolvedValueOnce(Response.json([{ kind: 'PROPERTY_WRITE' }]));

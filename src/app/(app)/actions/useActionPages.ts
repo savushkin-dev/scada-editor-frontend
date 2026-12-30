@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchActionLog, type ActionLogFilter, type ActionLogRecord } from '@/modules/monitor';
 
-export function useActionPages(rust: boolean, openedAt: number) {
+export function useActionPages(rust: boolean, openedAt: number, admin: boolean) {
   const [requested, setRequested] = useState(false);
   const [rows, setRows] = useState<ActionLogRecord[]>([]);
   const [next, setNext] = useState<number | string>();
@@ -29,6 +29,7 @@ export function useActionPages(rust: boolean, openedAt: number) {
       fetchActionLog(filter, page, 100, ctrl.signal)
         .then((result) => {
           if (ctrl.signal.aborted) return;
+          if (result.common) filterRef.current = { ...filter, rustJournal: 'common' };
           setRows((prev) => (page === 0 ? result.rows : [...prev, ...result.rows]));
           setNext(result.next);
         })
@@ -55,13 +56,24 @@ export function useActionPages(rust: boolean, openedAt: number) {
       setError('Начало периода должно быть раньше конца');
       return;
     }
-    if (rust && filter.projectId == null) {
+    if (rust && !admin && filter.projectId == null) {
       setError('Выберите проект');
       return;
     }
     setRequested(true);
     setLoading(true);
-    request({ ...filter, rust }, 0);
+    request(
+      {
+        ...filter,
+        rust,
+        rustJournal: admin
+          ? filter.projectId == null
+            ? 'common'
+            : 'projectWithFallback'
+          : undefined,
+      },
+      0,
+    );
   }
   function more() {
     if (!filterRef.current || next === undefined || loading) return;
